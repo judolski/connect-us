@@ -119,8 +119,6 @@ export default function ChatPage() {
     };
   }, []);
 
-  const getMessages = () => {};
-
   const sendMessage = async () => {
     const tempChart = {
       createdAt: new Date().toISOString(),

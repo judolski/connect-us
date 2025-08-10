@@ -58,8 +58,6 @@ const ChatPage = () => {
         const myChat = [...chatLists, data];
         setChatLists(myChat);
       }
-
-      console.log(chatLists);
     });
 
     return () => {

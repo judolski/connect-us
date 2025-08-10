@@ -100,7 +100,13 @@ const ChatList = (chatListProps: ChatListProps) => {
             <input
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="Search User"
+              placeholder="Phone Number"
+              type="text"
+              maxLength={11}
+              pattern="[0-9]*"
+              inputMode="numeric"
+              aria-label="Search by phone number"
+              autoFocus
               className="flex-1 px-2 py-3 h-[50px] outline-none border-b border-gray-300"
             />
             {phone.length === 11 && (
