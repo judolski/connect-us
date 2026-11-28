@@ -10,8 +10,21 @@
 /* Smooth scrolling inside chat */
 .chat-scroll { scroll-behavior: smooth; }
 
-/* Full-height on mobile webkit */
-html, body { height: 100%; }
+/* Full-height & prevent unwanted mobile/PWA zoom */
+html, body {
+  height: 100%;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Prevent iOS Safari / PWA auto-zoom when focusing inputs < 16px */
+@media (max-width: 768px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
 
 /* Smooth skeleton shimmer */
 @keyframes skeletonShimmer {
