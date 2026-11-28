@@ -34,12 +34,20 @@ export async function GET(request: NextRequest) {
     let query: any = { isDeleted: false };
 
     if (search.trim()) {
-      query.$or = [
-        { firstName: { $regex: search, $options: "i" } },
-        { lastName: { $regex: search, $options: "i" } },
-        { phoneNumber: { $regex: search, $options: "i" } },
-        { email: { $regex: search, $options: "i" } },
+      const trimmed = search.trim();
+      const digitsOnly = trimmed.replace(/\D/g, "");
+      const orConditions: any[] = [
+        { firstName: { $regex: trimmed, $options: "i" } },
+        { lastName: { $regex: trimmed, $options: "i" } },
+        { phoneNumber: { $regex: trimmed, $options: "i" } },
+        { email: { $regex: trimmed, $options: "i" } },
       ];
+      if (digitsOnly.length >= 6) {
+        orConditions.push({
+          phoneNumber: { $regex: digitsOnly.slice(-10), $options: "i" },
+        });
+      }
+      query.$or = orConditions;
     }
 
     // Get blocked users

@@ -18,6 +18,7 @@ import {
   Phone,
   User2,
   Bell,
+  Contact,
 } from "lucide-react";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { registerWebPush } from "@/hooks/useGlobalUnreadSync";
@@ -51,6 +52,7 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
   } | null>(null);
   const [showNotifPrompt, setShowNotifPrompt] = useState<boolean>(false);
   const [enablingNotifs, setEnablingNotifs] = useState<boolean>(false);
+  const [supportsDeviceContacts, setSupportsDeviceContacts] = useState<boolean>(false);
 
   useEffect(() => {
     if (
@@ -60,6 +62,13 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
       Notification.permission === "default"
     ) {
       setShowNotifPrompt(true);
+    }
+    if (
+      typeof navigator !== "undefined" &&
+      "contacts" in navigator &&
+      "ContactsManager" in window
+    ) {
+      setSupportsDeviceContacts(true);
     }
   }, []);
 
@@ -99,46 +108,72 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
     router.push("/open-chat");
   };
 
-  // Debounced search — searches name, phone, email
+  // Debounced search — loads contact list when empty, or filters by name, phone, email
   const doSearch = useCallback(async (q: string) => {
     const trimmed = q.trim();
-    if (!trimmed) {
-      setSearchResults([]);
-      setSearchError("");
-      return;
-    }
     setSearching(true);
     setSearchError("");
     try {
-      const res = await api.get(
-        `/api/users/paginated?search=${encodeURIComponent(trimmed)}&limit=20&skip=0`
-      );
+      const url = trimmed
+        ? `/api/users/paginated?search=${encodeURIComponent(trimmed)}&limit=30&skip=0&sortBy=name`
+        : `/api/users/paginated?limit=50&skip=0&sortBy=name`;
+      const res = await api.get(url);
       if (res.data.success) {
-        setSearchResults(res.data.data || []);
-        if ((res.data.data || []).length === 0) {
-          setSearchError("No users found matching your search.");
+        const users: IUser[] = res.data.data || [];
+        setSearchResults(users);
+        if (users.length === 0) {
+          setSearchError(
+            trimmed
+              ? "No users found matching your search."
+              : "No other users registered yet."
+          );
         }
       } else {
         setSearchResults([]);
-        setSearchError("Search failed. Please try again.");
+        setSearchError("Failed to load contacts. Please try again.");
       }
     } catch {
       setSearchResults([]);
-      setSearchError("Search failed. Please try again.");
+      setSearchError("Failed to load contacts. Please try again.");
     } finally {
       setSearching(false);
     }
   }, []);
 
+  const handlePickDeviceContacts = async () => {
+    try {
+      const navContacts = (navigator as any).contacts;
+      if (!navContacts?.select) return;
+      const selected = await navContacts.select(["name", "tel"], {
+        multiple: false,
+      });
+      if (!selected || selected.length === 0) return;
+
+      const picked = selected[0];
+      const rawPhone = picked?.tel?.[0] || "";
+      const rawName = picked?.name?.[0] || "";
+      const query = rawPhone || rawName;
+      if (!query) {
+        toast.info("Selected contact has no phone number or name");
+        return;
+      }
+      setSearchQuery(query);
+      await doSearch(query);
+    } catch {
+      // User cancelled or browser denied
+    }
+  };
+
   useEffect(() => {
+    if (!showNewChat) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       doSearch(searchQuery);
-    }, 350);
+    }, searchQuery.trim() ? 300 : 0);
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [searchQuery, doSearch]);
+  }, [searchQuery, showNewChat, doSearch]);
 
   // Focus input when modal opens
   useEffect(() => {
@@ -418,15 +453,15 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
               </button>
             </div>
 
-            {/* Search Input */}
-            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+            {/* Search Input & Device Contact Picker */}
+            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 space-y-2.5">
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   ref={searchInputRef}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Type a name or phone number..."
+                  placeholder="Search contacts by name or phone..."
                   type="text"
                   className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
                 />
@@ -440,6 +475,17 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
                   </button>
                 )}
               </div>
+
+              {supportsDeviceContacts && (
+                <button
+                  type="button"
+                  onClick={handlePickDeviceContacts}
+                  className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-950 text-indigo-600 dark:text-indigo-400 text-xs font-semibold border border-indigo-200/70 dark:border-indigo-900 transition-colors cursor-pointer"
+                >
+                  <Contact className="w-4 h-4" />
+                  Select from Phone Contacts
+                </button>
+              )}
             </div>
 
             {/* Results */}
@@ -448,36 +494,23 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
               {searching && (
                 <div className="flex items-center justify-center py-10 gap-2 text-sm text-slate-500">
                   <span className="w-4 h-4 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
-                  Searching...
-                </div>
-              )}
-
-              {/* Empty query hint */}
-              {!searching && !searchQuery && (
-                <div className="flex flex-col items-center justify-center py-10 px-6 text-center space-y-3">
-                  <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-500 dark:text-indigo-400 flex items-center justify-center">
-                    <User2 className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                      Find someone to chat with
-                    </p>
-                    <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
-                      Search by first name, last name, or phone number
-                    </p>
-                  </div>
+                  Loading contacts...
                 </div>
               )}
 
               {/* Error / no results */}
-              {!searching && searchQuery && searchError && (
+              {!searching && searchError && searchResults.length === 0 && (
                 <div className="flex flex-col items-center justify-center py-10 px-6 text-center space-y-2">
+                  <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-500 dark:text-indigo-400 flex items-center justify-center mb-1">
+                    <User2 className="w-6 h-6" />
+                  </div>
                   <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                    No results found
+                    {searchQuery ? "No results found" : "No contacts yet"}
                   </p>
                   <p className="text-xs text-slate-400 dark:text-slate-500">
-                    No users match &ldquo;{searchQuery}&rdquo;. Try a different
-                    name or phone number.
+                    {searchQuery
+                      ? `No users match "${searchQuery}". Try a different name or phone number.`
+                      : "Invite friends to join ConnectUs to start chatting."}
                   </p>
                 </div>
               )}
