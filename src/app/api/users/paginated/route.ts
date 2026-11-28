@@ -8,28 +8,30 @@ import { User } from "@/models/user";
 import { UserBlocking } from "@/models/userBlocking";
 import { connectToDatabase } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { extractUserInfoFromToken } from "@/utils/auth";
 
 export async function GET(request: NextRequest) {
   try {
     await connectToDatabase();
 
-    const userInfo = request.cookies.get("user-info")?.value;
-    if (!userInfo) {
+    const currentUser = await extractUserInfoFromToken(request);
+    const currentUserId = (currentUser as any)?.id;
+    if (!currentUserId) {
       return NextResponse.json(
         { success: false, error: "Unauthorized" },
         { status: 401 }
       );
     }
 
-    const { id: currentUserId } = JSON.parse(userInfo);
     const searchParams = request.nextUrl.searchParams;
-    const limit = Math.min(parseInt(searchParams.get("limit") || "20"), 100); // Max 100
+    const limit = Math.min(parseInt(searchParams.get("limit") || "20"), 100);
     const skip = Math.max(parseInt(searchParams.get("skip") || "0"), 0);
     const search = searchParams.get("search") || "";
     const sortBy = searchParams.get("sortBy") || "createdAt";
 
-    // Build search query
-    let query: any = { status: "active", isDeleted: false };
+    // status: "active" was a legacy value; real users are online/away/offline.
+    // Only filter out deleted accounts.
+    let query: any = { isDeleted: false };
 
     if (search.trim()) {
       query.$or = [
@@ -67,7 +69,7 @@ export async function GET(request: NextRequest) {
 
     // Get paginated users
     const users = await User.find(query)
-      .select("firstName lastName phoneNumber email status lastSeen")
+      .select("firstName lastName phoneNumber email profileImage status lastSeen")
       .sort(sortObj)
       .skip(skip)
       .limit(limit)
