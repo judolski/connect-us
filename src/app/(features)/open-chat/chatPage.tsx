@@ -677,7 +677,41 @@ export default function ChatPage() {
                           </div>
                         )}
 
-                        {text && <p className="leading-relaxed whitespace-pre-wrap">{text}</p>}
+                        {text && (
+                          text.startsWith("📞 ") ? (
+                            <div className="flex items-center gap-2 py-1">
+                              <div
+                                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                                  text.includes("Missed") || text.includes("Declined")
+                                    ? "bg-red-100 dark:bg-red-950/80 text-red-600 dark:text-red-400"
+                                    : isMine
+                                    ? "bg-indigo-500/40 text-white"
+                                    : "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400"
+                                }`}
+                              >
+                                {text.includes("Video") ? (
+                                  <Video className="w-4 h-4" />
+                                ) : (
+                                  <Phone className="w-4 h-4" />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="font-semibold text-xs leading-tight">
+                                  {text.replace("📞 ", "")}
+                                </div>
+                                <div
+                                  className={`text-[10px] leading-tight mt-0.5 ${
+                                    isMine ? "text-indigo-200" : "text-slate-500 dark:text-slate-400"
+                                  }`}
+                                >
+                                  {isMine ? "Outgoing" : "Incoming"}
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="leading-relaxed whitespace-pre-wrap">{text}</p>
+                          )
+                        )}
 
                         <div
                           className={`flex items-center gap-1 text-[10px] ${

@@ -64,6 +64,38 @@ export function CallManager() {
 
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
+  const callLoggedRef = useRef<boolean>(false);
+
+  // Helper to log finished / missed call to the chat
+  const logCallMessage = useCallback(
+    async (targetPeer: any, finalCallType: "audio" | "video", durationSec: number, status: "completed" | "missed" | "declined") => {
+      if (callLoggedRef.current || !authData || !targetPeer?.id) return;
+      callLoggedRef.current = true;
+
+      try {
+        let msgText = "";
+        const callTypeName = finalCallType === "video" ? "Video call" : "Voice call";
+        if (status === "completed") {
+          const durationFormatted = formatDuration(durationSec);
+          msgText = `📞 ${callTypeName} · ${durationFormatted}`;
+        } else if (status === "declined") {
+          msgText = `📞 Declined ${callTypeName.toLowerCase()}`;
+        } else {
+          msgText = `📞 Missed ${callTypeName.toLowerCase()}`;
+        }
+
+        await api.post("/api/messages", {
+          senderId: authData.id,
+          receiverId: targetPeer.id,
+          message: msgText,
+          attachments: [],
+        });
+      } catch {
+        // Logging failure shouldn't break the UI
+      }
+    },
+    [authData]
+  );
 
   const cleanupMediaAndPeer = useCallback(() => {
     stopRingtone();
@@ -97,6 +129,7 @@ export function CallManager() {
       remoteStreamRef.current = null;
     }
     pendingIceRef.current = [];
+    callLoggedRef.current = false;
     activeCallInitiatedRef.current = false;
     setHasRemoteStream(false);
     setElapsedSeconds(0);
@@ -238,6 +271,7 @@ export function CallManager() {
           const currentState = useCallStore.getState().callState;
           if (currentState === "calling") {
             sendSignal(peer.id, "call-end", callType);
+            logCallMessage(peer, callType, 0, "missed");
             toast.info("No answer");
             cleanupMediaAndPeer();
             resetCall();
@@ -267,6 +301,7 @@ export function CallManager() {
     sendSignal,
     cleanupMediaAndPeer,
     resetCall,
+    logCallMessage,
   ]);
 
   // Listen for Pusher call-signal events forwarded by useGlobalUnreadSync
@@ -346,6 +381,9 @@ export function CallManager() {
       if (data.type === "call-reject") {
         const reason = data.payload?.reason;
         toast.info(reason === "busy" ? "User is busy on another call" : "Call declined");
+        if (state.peer) {
+          logCallMessage(state.peer, data.callType || state.callType || "audio", 0, "declined");
+        }
         cleanupMediaAndPeer();
         resetCall();
         return;
@@ -354,6 +392,12 @@ export function CallManager() {
       if (data.type === "call-end") {
         if (state.callState !== "idle") {
           toast.info("Call ended");
+          if (state.peer && state.callState === "connected" && state.callStartTime) {
+            const finalDur = Math.max(1, Math.floor((Date.now() - state.callStartTime) / 1000));
+            logCallMessage(state.peer, data.callType || state.callType || "audio", finalDur, "completed");
+          } else if (state.peer && state.callState === "calling") {
+            logCallMessage(state.peer, data.callType || state.callType || "audio", 0, "missed");
+          }
           cleanupMediaAndPeer();
           resetCall();
         }
@@ -371,6 +415,7 @@ export function CallManager() {
     flushPendingIce,
     cleanupMediaAndPeer,
     resetCall,
+    logCallMessage,
   ]);
 
   // Bind streams to video/audio elements whenever callState or remoteStream changes
@@ -440,6 +485,12 @@ export function CallManager() {
   const handleEndCall = () => {
     if (peer) {
       sendSignal(peer.id, "call-end", callType);
+      if (callState === "connected" && callStartTime) {
+        const finalDur = Math.max(1, Math.floor((Date.now() - callStartTime) / 1000));
+        logCallMessage(peer, callType, finalDur, "completed");
+      } else if (callState === "calling") {
+        logCallMessage(peer, callType, 0, "missed");
+      }
     }
     cleanupMediaAndPeer();
     resetCall();
