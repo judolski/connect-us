@@ -7,7 +7,16 @@ import { formatDateTime2 } from "@/utils/formatters";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { Search, X, Send, MessageSquarePlus, ArrowRight } from "lucide-react";
+import { useAuthStore } from "@/stores/authStore";
+import {
+  Search,
+  X,
+  Send,
+  MessageSquarePlus,
+  ArrowRight,
+  Check,
+  CheckCheck,
+} from "lucide-react";
 
 interface ChatListProps {
   chatLists: IChatList[];
@@ -15,6 +24,7 @@ interface ChatListProps {
 
 const ChatList = ({ chatLists }: ChatListProps) => {
   const router = useRouter();
+  const currentUserId = useAuthStore((s) => s.authDataValue?.id);
 
   const [phone, setPhone] = useState<string>("");
   const [isSearching, setIsSearching] = useState<boolean>(false);
@@ -186,12 +196,15 @@ const ChatList = ({ chatLists }: ChatListProps) => {
                 `${chat.participant.firstName?.[0] || ""}${chat.participant.lastName?.[0] || ""}`.toUpperCase();
               const previewText =
                 chat.lastMessage?.message?.trim() || "📎 Attachment";
+              const isSentByMe =
+                !!currentUserId &&
+                String(chat.lastMessage?.senderId) === String(currentUserId);
 
               return (
                 <li
                   key={chat.id}
                   onClick={() => openChat(chat.participant)}
-                  className="px-5 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer flex items-center justify-between gap-3 transition-colors"
+                  className="px-4 sm:px-6 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer flex items-center justify-between gap-3 transition-colors"
                 >
                   <div className="flex items-center gap-3.5 min-w-0 flex-1">
                     <div className="w-12 h-12 shrink-0 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center font-bold text-base shadow-sm">
@@ -210,9 +223,23 @@ const ChatList = ({ chatLists }: ChatListProps) => {
                         )}
                       </div>
                       <div className="flex items-center justify-between gap-2 mt-0.5">
-                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                          {previewText}
-                        </p>
+                        <div className="flex items-center gap-1 min-w-0 flex-1">
+                          {isSentByMe &&
+                            (chat.lastMessage?.isRead ? (
+                              <CheckCheck
+                                className="w-3.5 h-3.5 text-emerald-500 shrink-0"
+                                aria-label="Read"
+                              />
+                            ) : (
+                              <Check
+                                className="w-3.5 h-3.5 text-slate-400 shrink-0"
+                                aria-label="Delivered"
+                              />
+                            ))}
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {previewText}
+                          </p>
+                        </div>
                         {chat.unreadCount > 0 && (
                           <span className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center">
                             {chat.unreadCount}

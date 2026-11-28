@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import InstallPrompt from "@/components/appDownloadPrompt";
@@ -26,6 +26,12 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
 };
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -35,12 +41,9 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <ThemeProvider>
-          <div className="relative w-full min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50/70 to-sky-50 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950/40 flex justify-center sm:items-center sm:p-4">
+          <div className="relative w-full h-[100dvh] bg-white dark:bg-slate-900 overflow-hidden flex flex-col">
             <InstallPrompt />
-
-            <div className="relative w-full sm:max-w-lg min-h-screen sm:min-h-0 sm:h-[90vh] bg-white dark:bg-slate-900 sm:rounded-3xl sm:shadow-2xl sm:border sm:border-slate-200/80 dark:sm:border-slate-800 overflow-hidden flex flex-col">
-              <ClientLayout>{children}</ClientLayout>
-            </div>
+            <ClientLayout>{children}</ClientLayout>
           </div>
           <ToastProvider />
         </ThemeProvider>

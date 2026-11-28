@@ -27,37 +27,48 @@ const ChatPage = () => {
   }, []);
 
   useEffect(() => {
-    const user: AuthData = JSON.parse(localStorage.getItem("authData")!);
+    const raw = localStorage.getItem("authData");
+    if (!raw) return;
+    const user: AuthData = JSON.parse(raw);
 
     const pusher = new Pusher(process.env.NEXT_PUBLIC_PUSHER_KEY!, {
       cluster: process.env.NEXT_PUBLIC_PUSHER_CLUSTER!,
-      authEndpoint: "/api/pusher/auth", // Your custom auth endpoint
+      authEndpoint: "/api/pusher/auth",
     });
 
-    pusher.connection.bind("connected", () => {});
-
     const channelName = `private-chat-${user.id}`;
-
     const channel = pusher.subscribe(channelName);
+
     channel.bind("chat-list", (data: IChatList) => {
-      const existingChat = chatLists.find(
-        (chat) => chat.participant.id === data.participant.id
-      );
-      if (existingChat) {
-        const myChat = chatLists.map((chat) =>
-          data.participant.id === chat.participant.id
+      setChatLists((prev) => {
+        const existingChat = prev.find(
+          (chat) => chat.participant.id === data.participant.id
+        );
+        if (existingChat) {
+          return prev.map((chat) =>
+            data.participant.id === chat.participant.id
+              ? {
+                  ...data,
+                  unreadCount: chat.unreadCount + 1,
+                }
+              : chat
+          );
+        }
+        return [...prev, data];
+      });
+    });
+
+    channel.bind("message-read", (messageIds: string[]) => {
+      setChatLists((prev) =>
+        prev.map((chat) =>
+          chat.lastMessage?._id && messageIds.includes(chat.lastMessage._id)
             ? {
-                ...data,
-                unreadCount: chat.unreadCount + 1,
+                ...chat,
+                lastMessage: { ...chat.lastMessage, isRead: true },
               }
             : chat
-        );
-        setChatLists(myChat);
-        console.log(myChat);
-      } else {
-        const myChat = [...chatLists, data];
-        setChatLists(myChat);
-      }
+        )
+      );
     });
 
     return () => {
@@ -65,7 +76,7 @@ const ChatPage = () => {
       channel.unsubscribe();
       pusher.disconnect();
     };
-  }, [chatLists]);
+  }, []);
 
   const getChatList = async () => {
     setLoading(true);

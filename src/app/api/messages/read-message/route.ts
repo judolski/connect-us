@@ -38,6 +38,12 @@ export async function POST(req: Request) {
       socket_id: socketId,
     });
 
+    if (senderId) {
+      await pusher.trigger(`private-chat-${senderId}`, "message-read", messageIds, {
+        socket_id: socketId,
+      });
+    }
+
     return NextResponse.json(ResponseBody(statusCodes.OK));
   } catch (error: any) {
     console.error("Error triggering Pusher event:", error);

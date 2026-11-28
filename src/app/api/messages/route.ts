@@ -90,7 +90,7 @@ export async function POST(req: Request) {
       })
       .populate({
         path: "lastMessage",
-        select: "message isRead createdAt -__v",
+        select: "message isRead senderId createdAt -__v",
       });
 
     const formattedChat = {

@@ -21,6 +21,10 @@ import {
   FileText,
   Download,
   X,
+  Info,
+  Phone,
+  Mail,
+  Calendar,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import Loader from "@/components/loader";
@@ -45,6 +49,9 @@ export default function ChatPage() {
   const [receiverId, setReceiverId] = useState<string | null>(null);
   const [senderId, setsenderId] = useState<string | null>(null);
   const [receiverName, setReceiverName] = useState<string>("");
+  const [receiverProfile, setReceiverProfile] = useState<
+    (AuthData & { status?: string; lastSeen?: string; createdAt?: string }) | null
+  >(null);
   const [receiverStatus, setReceiverStatus] = useState<
     "online" | "away" | "offline"
   >("offline");
@@ -53,6 +60,7 @@ export default function ChatPage() {
   );
   const [isReceiverTyping, setIsReceiverTyping] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
+  const [showContactInfo, setShowContactInfo] = useState(false);
   const [showBlockDialog, setShowBlockDialog] = useState(false);
   const [loading, setLoading] = useState(false);
   const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>(
@@ -108,8 +116,11 @@ export default function ChatPage() {
     }
 
     const sender: AuthData = useAuthStore.getState().authDataValue as AuthData;
-    const receiver: AuthData & { status?: string; lastSeen?: string } =
-      JSON.parse(receiverRaw);
+    const receiver: AuthData & {
+      status?: string;
+      lastSeen?: string;
+      createdAt?: string;
+    } = JSON.parse(receiverRaw);
     if (!sender) {
       router.push("/login");
       return;
@@ -117,7 +128,11 @@ export default function ChatPage() {
 
     setReceiverId(receiver.id);
     setsenderId(sender.id);
-    setReceiverName(receiver.firstName);
+    setReceiverProfile(receiver);
+    setReceiverName(
+      [receiver.firstName, receiver.lastName].filter(Boolean).join(" ") ||
+        receiver.firstName
+    );
     if (
       receiver.status === "online" ||
       receiver.status === "away" ||
@@ -316,7 +331,7 @@ export default function ChatPage() {
 
   return (
     <div
-      className="flex flex-col flex-1 min-h-0 bg-white dark:bg-slate-900 relative"
+      className="flex flex-col flex-1 min-h-0 w-full overflow-x-hidden bg-white dark:bg-slate-900 relative"
       onDragOver={(e) => {
         e.preventDefault();
         setIsDragging(true);
@@ -341,26 +356,43 @@ export default function ChatPage() {
       )}
 
       {/* Header */}
-      <header className="shrink-0 w-full border-b border-slate-200/80 dark:border-slate-800 px-3 py-2.5 flex items-center justify-between bg-white/95 dark:bg-slate-900/95 backdrop-blur-md">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <header className="shrink-0 w-full border-b border-slate-200/80 dark:border-slate-800 px-2 sm:px-4 py-2.5 flex items-center justify-between gap-2 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
           <BackButton url="/chat-list" />
-          <div className="w-10 h-10 shrink-0 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center text-sm font-bold shadow-sm">
-            {receiverName[0]?.toUpperCase()}
-          </div>
-          <div className="min-w-0">
-            <div className="font-semibold text-base text-slate-900 dark:text-white truncate leading-tight">
-              {receiverName}
+          <button
+            type="button"
+            onClick={() => setShowContactInfo(true)}
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-xl p-1 -ml-1 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+            aria-label="View contact details"
+          >
+            <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center text-sm font-bold shadow-sm">
+              {`${receiverProfile?.firstName?.[0] || ""}${receiverProfile?.lastName?.[0] || ""}`.toUpperCase() ||
+                receiverName[0]?.toUpperCase()}
             </div>
-            <OnlineStatus
-              status={receiverStatus}
-              lastSeen={receiverLastSeen}
-              size="sm"
-            />
-          </div>
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold text-sm sm:text-base text-slate-900 dark:text-white truncate leading-tight">
+                {receiverName}
+              </div>
+              <OnlineStatus
+                status={receiverStatus}
+                lastSeen={receiverLastSeen}
+                size="sm"
+              />
+            </div>
+          </button>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
           <ThemeToggle size="sm" />
+          <button
+            type="button"
+            onClick={() => setShowContactInfo(true)}
+            className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+            aria-label="Contact info"
+            title="Contact info"
+          >
+            <Info className="w-4 h-4" />
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -430,7 +462,7 @@ export default function ChatPage() {
       )}
 
       {/* Messages List */}
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4 bg-slate-50/60 dark:bg-slate-950/40">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-6 py-3 space-y-4 bg-slate-50/60 dark:bg-slate-950/40">
         {messages?.map((msg) => (
           <div key={msg.date} className="space-y-2">
             <div className="flex justify-center my-2">
@@ -453,12 +485,12 @@ export default function ChatPage() {
                     }`}
                   >
                     <div
-                      className={`max-w-[80%] flex flex-col ${
+                      className={`max-w-[85%] sm:max-w-[70%] lg:max-w-[60%] min-w-0 flex flex-col ${
                         isMine ? "items-end" : "items-start"
                       }`}
                     >
                       <div
-                        className={`px-3.5 py-2.5 rounded-2xl text-sm shadow-xs break-words space-y-2 ${
+                        className={`max-w-full px-3.5 py-2.5 rounded-2xl text-sm shadow-xs break-words space-y-2 ${
                           isMine
                             ? "bg-indigo-600 text-white rounded-br-sm"
                             : "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200/70 dark:border-slate-700/70 rounded-bl-sm"
@@ -600,7 +632,7 @@ export default function ChatPage() {
 
       {/* Composer */}
       {isReceiverBlocked ? (
-        <div className="shrink-0 p-3 border-t border-slate-200 dark:border-slate-800 bg-red-50 dark:bg-red-950/40 text-center text-sm text-red-700 dark:text-red-300">
+        <div className="shrink-0 p-3 pb-safe border-t border-slate-200 dark:border-slate-800 bg-red-50 dark:bg-red-950/40 text-center text-sm text-red-700 dark:text-red-300">
           You blocked {receiverName}.{" "}
           <button
             type="button"
@@ -616,7 +648,7 @@ export default function ChatPage() {
           </button>
         </div>
       ) : (
-        <div className="shrink-0 flex items-center gap-2 p-2.5 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="shrink-0 flex items-center gap-1.5 sm:gap-2 p-2.5 pb-safe border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900">
           <input
             ref={fileInputRef}
             type="file"
@@ -633,7 +665,7 @@ export default function ChatPage() {
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploading}
-            className="p-2.5 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer disabled:opacity-50"
+            className="p-2.5 shrink-0 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer disabled:opacity-50"
             aria-label="Attach file"
             title="Attach image or file"
           >
@@ -653,7 +685,7 @@ export default function ChatPage() {
               }
             }}
             placeholder="Write a message..."
-            className="flex-1 px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+            className="flex-1 min-w-0 px-3.5 sm:px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-base sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
           />
 
           <button
@@ -663,11 +695,137 @@ export default function ChatPage() {
               isUploading ||
               (!message.trim() && pendingAttachments.length === 0)
             }
-            className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white shadow-sm shadow-indigo-500/25 transition-all cursor-pointer"
+            className="p-2.5 shrink-0 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white shadow-sm shadow-indigo-500/25 transition-all cursor-pointer"
             aria-label="Send message"
           >
             <Send className="w-4 h-4" />
           </button>
+        </div>
+      )}
+
+      {/* Contact Details Modal / Sheet */}
+      {showContactInfo && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
+          onClick={() => setShowContactInfo(false)}
+        >
+          <div
+            className="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden pb-safe"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative bg-gradient-to-br from-indigo-600 to-violet-600 px-6 pt-6 pb-8 text-white">
+              <button
+                type="button"
+                onClick={() => setShowContactInfo(false)}
+                className="absolute top-4 right-4 p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
+                aria-label="Close contact details"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <div className="flex flex-col items-center text-center">
+                <div className="w-20 h-20 rounded-full bg-white/20 backdrop-blur-md border-2 border-white/40 flex items-center justify-center text-2xl font-bold shadow-lg mb-3">
+                  {`${receiverProfile?.firstName?.[0] || ""}${receiverProfile?.lastName?.[0] || ""}`.toUpperCase() ||
+                    receiverName[0]?.toUpperCase()}
+                </div>
+                <h2 className="text-xl font-bold">{receiverName}</h2>
+                <div className="mt-1 opacity-90">
+                  <OnlineStatus
+                    status={receiverStatus}
+                    lastSeen={receiverLastSeen}
+                    size="sm"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="p-5 space-y-3">
+              {receiverProfile?.phoneNumber && (
+                <div className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                  <div className="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <Phone className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                      Phone Number
+                    </div>
+                    <div className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                      {receiverProfile.phoneNumber}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {receiverProfile?.email && (
+                <div className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                  <div className="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <Mail className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                      Email Address
+                    </div>
+                    <div className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                      {receiverProfile.email}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {receiverProfile?.createdAt && (
+                <div className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                  <div className="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <Calendar className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                      Member Since
+                    </div>
+                    <div className="text-sm font-medium text-slate-900 dark:text-white">
+                      {new Date(receiverProfile.createdAt).toLocaleDateString(
+                        undefined,
+                        { year: "numeric", month: "long", day: "numeric" }
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowContactInfo(false);
+                    setShowSearch(true);
+                  }}
+                  className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  <Search className="w-4 h-4" />
+                  Search Chat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowContactInfo(false);
+                    if (isReceiverBlocked && receiverId) {
+                      unblockUser(receiverId).then(() =>
+                        toast.success(`${receiverName} unblocked`)
+                      );
+                    } else {
+                      setShowBlockDialog(true);
+                    }
+                  }}
+                  className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
+                    isReceiverBlocked
+                      ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100"
+                      : "bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-950"
+                  }`}
+                >
+                  <Ban className="w-4 h-4" />
+                  {isReceiverBlocked ? "Unblock" : "Block"}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

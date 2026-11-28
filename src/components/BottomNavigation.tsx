@@ -24,7 +24,7 @@ const BottomNavigation: React.FC = () => {
   return (
     <nav
       aria-label="Primary navigation"
-      className="shrink-0 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 px-6 py-2 flex justify-around items-center z-40"
+      className="shrink-0 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 px-6 py-2 pb-safe flex justify-around items-center z-40"
     >
       {menus.map((menu) => {
         const Icon = menu.icon;

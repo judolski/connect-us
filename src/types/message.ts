@@ -29,6 +29,8 @@ export type ILastMessage = {
   _id: string;
   message: string;
   createdAt: string;
+  isRead: boolean;
+  senderId?: string; // the mongo _id of who sent the last message
 };
 
 export type IChatList = {
