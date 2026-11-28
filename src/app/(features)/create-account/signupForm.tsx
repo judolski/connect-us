@@ -234,18 +234,6 @@ export default function UserForm() {
           </>
         )}
       </button>
-
-      <div className="text-center pt-2">
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Already have an account?{" "}
-          <Link
-            href="/login"
-            className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
-          >
-            Sign in
-          </Link>
-        </p>
-      </div>
     </form>
   );
 }
