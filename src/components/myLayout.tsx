@@ -8,6 +8,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { usePresence } from "@/hooks/usePresence";
 import { useGlobalUnreadSync } from "@/hooks/useGlobalUnreadSync";
+import { PullToRefresh } from "./PullToRefresh";
 
 export default function ClientLayout({
   children,
@@ -41,9 +42,11 @@ export default function ClientLayout({
 
   return (
     <ErrorBoundary>
-      <div className="flex-1 flex flex-col min-h-0 h-full overflow-hidden">
-        {children}
-      </div>
+      <PullToRefresh>
+        <div className="flex-1 flex flex-col min-h-0 h-full overflow-hidden">
+          {children}
+        </div>
+      </PullToRefresh>
       {showBottomNav && <BottomNavigation />}
     </ErrorBoundary>
   );

@@ -35,6 +35,10 @@ import { MessageSearchBar } from "@/components/MessageSearchBar";
 import { BlockUserDialog } from "@/components/BlockUserDialog";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ImageLightbox } from "@/components/ImageLightbox";
+import {
+  showIncomingMessageNotification,
+  playNotificationSound,
+} from "@/utils/notification";
 import { ChatWallpaperModal } from "@/components/ChatWallpaperModal";
 import { useTypingIndicator } from "@/hooks/useTypingIndicator";
 import { useMessageSearch } from "@/hooks/useMessageSearch";
@@ -216,6 +220,16 @@ export default function ChatPage() {
       setIsReceiverTyping(false);
       const sId = String(data.senderId?.id || (data.senderId as any)?._id || targetReceiverId);
       const rId = String(data.receiverId?.id || (data.receiverId as any)?._id || targetSenderId);
+
+      // Play sound or show popup if user is in background
+      if (sId === targetReceiverId) {
+        if (typeof document !== "undefined" && document.hidden) {
+          showIncomingMessageNotification(receiverName, data.message || "New message", "/open-chat");
+        } else {
+          playNotificationSound();
+        }
+      }
+
       readMessages(
         [data.id || (data as any)._id],
         sId,

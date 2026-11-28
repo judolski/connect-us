@@ -15,6 +15,9 @@ import {
   ShieldCheck,
   Ban,
   ChevronRight,
+  Bell,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import api from "@/lib/axios";
 import { IUser } from "@/types/user";
@@ -25,6 +28,12 @@ import { toast } from "@/components/ui/Toast";
 import { useFileUpload } from "@/hooks/useFileUpload";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { BlockedUsersModal } from "@/components/BlockedUsersModal";
+import {
+  isSoundEnabled,
+  setSoundEnabled,
+  playNotificationSound,
+  requestNotificationPermission,
+} from "@/utils/notification";
 
 function getInitials(firstName: string, lastName: string) {
   return (
@@ -57,6 +66,8 @@ const UserProfile = () => {
   const [draft, setDraft] = useState<IUser>(profile);
   const [showImageModal, setShowImageModal] = useState(false);
   const [showBlockedModal, setShowBlockedModal] = useState(false);
+  const [soundEnabled, setSoundEnabledState] = useState<boolean>(true);
+  const [notifPermission, setNotifPermission] = useState<string>("default");
 
   const { uploadImage, isLoading: isUploadingAvatar } = useFileUpload({
     showToast: false,
@@ -64,6 +75,10 @@ const UserProfile = () => {
   });
 
   useEffect(() => {
+    setSoundEnabledState(isSoundEnabled());
+    if (typeof window !== "undefined" && "Notification" in window) {
+      setNotifPermission(Notification.permission);
+    }
     setMounted(true);
     setLoading(true);
     api
@@ -185,6 +200,28 @@ const UserProfile = () => {
   const logOut = () => {
     clearAuth();
     window.location.href = "/login";
+  };
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabledState(next);
+    setSoundEnabled(next);
+    if (next) {
+      playNotificationSound();
+      toast.success("Notification sound enabled");
+    } else {
+      toast.info("Notification sound muted");
+    }
+  };
+
+  const handleEnableNotifications = async () => {
+    const perm = await requestNotificationPermission();
+    setNotifPermission(perm);
+    if (perm === "granted") {
+      toast.success("Pop-up notifications enabled!");
+    } else if (perm === "denied") {
+      toast.error("Notification permission denied in browser settings");
+    }
   };
 
   if (loading) return <Loader type="profile" />;
@@ -427,6 +464,107 @@ const UserProfile = () => {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+
+        {/* Notifications & Sound Card */}
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-5 sm:p-6 space-y-4">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            Notifications & Sound
+          </h3>
+
+          <div className="space-y-3">
+            {/* Sound Toggle */}
+            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
+              <div className="flex items-center gap-3">
+                <div
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    soundEnabled
+                      ? "bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400"
+                      : "bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400"
+                  }`}
+                >
+                  {soundEnabled ? (
+                    <Volume2 className="w-4 h-4" />
+                  ) : (
+                    <VolumeX className="w-4 h-4" />
+                  )}
+                </div>
+                <div className="text-left">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <span>Message Chime Sound</span>
+                    {soundEnabled && (
+                      <button
+                        type="button"
+                        onClick={playNotificationSound}
+                        className="text-[11px] font-normal text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        (Test sound)
+                      </button>
+                    )}
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    Play gentle chime when messages arrive
+                  </div>
+                </div>
+              </div>
+
+              {/* Toggle switch */}
+              <button
+                type="button"
+                onClick={handleToggleSound}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                  soundEnabled ? "bg-indigo-600" : "bg-slate-300 dark:bg-slate-700"
+                }`}
+                role="switch"
+                aria-checked={soundEnabled}
+                aria-label="Toggle notification sound"
+              >
+                <span
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                    soundEnabled ? "translate-x-5" : "translate-x-0"
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Background / Screen Notifications */}
+            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                  <Bell className="w-4 h-4" />
+                </div>
+                <div className="text-left">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                    Pop-up Notifications
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    Show notification popups when page is minimized
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                {notifPermission === "granted" ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">
+                    <Check className="w-3 h-3" />
+                    Allowed
+                  </span>
+                ) : notifPermission === "denied" ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900">
+                    Blocked
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleEnableNotifications}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                  >
+                    Enable
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </div>
 

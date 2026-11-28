@@ -5,6 +5,10 @@ import api from "@/lib/axios";
 import Pusher from "pusher-js";
 import { useChatStore } from "@/stores/useChatStore";
 import { IChatList } from "@/types/message";
+import {
+  showIncomingMessageNotification,
+  requestNotificationPermission,
+} from "@/utils/notification";
 
 export function useGlobalUnreadSync(userId: string | null | undefined, enabled: boolean) {
   const setTotalUnreadCount = useChatStore((s) => s.setTotalUnreadCount);
@@ -14,6 +18,11 @@ export function useGlobalUnreadSync(userId: string | null | undefined, enabled: 
     if (!enabled || !userId) return;
 
     const getParticipantId = (p: any) => String(p?.id || p?._id || "");
+
+    // Request notification permission once if user hasn't made a choice yet
+    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+      requestNotificationPermission().catch(() => {});
+    }
 
     // Helper to refresh global unread count and full chat list
     const refreshCount = async () => {
@@ -52,6 +61,14 @@ export function useGlobalUnreadSync(userId: string | null | undefined, enabled: 
     // Whenever a new message or chat update arrives for this user
     channel.bind("chat-list", (data: IChatList) => {
       if (data && data.participant) {
+        // Play notification chime and show popup if page is in background
+        const senderName =
+          [data.participant.firstName, data.participant.lastName]
+            .filter(Boolean)
+            .join(" ") || "New Message";
+        const messageText = data.lastMessage?.message || "Sent you a message";
+        showIncomingMessageNotification(senderName, messageText);
+
         setChatLists((prev) => {
           const dataPartId = getParticipantId(data.participant);
           const existingChat = prev.find(
