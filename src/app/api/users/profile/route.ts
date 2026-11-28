@@ -50,15 +50,15 @@ export async function PUT(req: Request) {
     // Allow updating profileImage alone, or full profile details
     const isImageOnlyUpdate =
       body.profileImage !== undefined &&
-      !body.firstName &&
-      !body.lastName &&
-      !body.email;
+      body.firstName === undefined &&
+      body.lastName === undefined &&
+      body.email === undefined;
 
     if (!isImageOnlyUpdate) {
       const missingFields = [];
-      if (!body.firstName) missingFields.push("firstName");
-      if (!body.lastName) missingFields.push("lastName");
-      if (!body.email) missingFields.push("email");
+      if (!body.firstName?.trim()) missingFields.push("firstName");
+      if (!body.lastName?.trim()) missingFields.push("lastName");
+      // email is optional — omit from required check
 
       if (missingFields.length > 0) {
         return NextResponse.json(
@@ -76,7 +76,10 @@ export async function PUT(req: Request) {
     const updatePayload: Record<string, unknown> = {};
     if (body.firstName !== undefined) updatePayload.firstName = body.firstName;
     if (body.lastName !== undefined) updatePayload.lastName = body.lastName;
-    if (body.email !== undefined) updatePayload.email = body.email;
+    // Allow clearing email (null) or setting a new one
+    if ("email" in body) {
+      updatePayload.email = body.email?.trim() || null;
+    }
     if (body.profileImage !== undefined)
       updatePayload.profileImage = body.profileImage;
 
