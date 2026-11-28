@@ -35,6 +35,7 @@ import {
   playNotificationSound,
   requestNotificationPermission,
 } from "@/utils/notification";
+import { registerWebPush } from "@/hooks/useGlobalUnreadSync";
 
 function getInitials(firstName: string, lastName: string) {
   return (
@@ -220,6 +221,7 @@ const UserProfile = () => {
     const perm = await requestNotificationPermission();
     setNotifPermission(perm);
     if (perm === "granted") {
+      await registerWebPush();
       toast.success("Pop-up notifications enabled!");
     } else if (perm === "denied") {
       toast.error("Notification permission denied in browser settings");

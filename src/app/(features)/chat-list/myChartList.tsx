@@ -17,8 +17,11 @@ import {
   UserPlus,
   Phone,
   User2,
+  Bell,
 } from "lucide-react";
 import { ImageLightbox } from "@/components/ImageLightbox";
+import { registerWebPush } from "@/hooks/useGlobalUnreadSync";
+import { toast } from "@/components/ui/Toast";
 
 interface ChatListProps {
   chatLists: IChatList[];
@@ -46,6 +49,43 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
     title: string;
     subtitle?: string;
   } | null>(null);
+  const [showNotifPrompt, setShowNotifPrompt] = useState<boolean>(false);
+  const [enablingNotifs, setEnablingNotifs] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (
+      typeof window !== "undefined" &&
+      "Notification" in window &&
+      "PushManager" in window &&
+      Notification.permission === "default"
+    ) {
+      setShowNotifPrompt(true);
+    }
+  }, []);
+
+  const handleEnableNotifications = async () => {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    setEnablingNotifs(true);
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm === "granted") {
+        const res = await registerWebPush();
+        if (res.ok) {
+          toast.success("Push notifications enabled!");
+        } else {
+          toast.info("Notifications allowed; open from Home Screen for background push.");
+        }
+        setShowNotifPrompt(false);
+      } else if (perm === "denied") {
+        toast.info("Notifications blocked. Enable them in device Settings.");
+        setShowNotifPrompt(false);
+      }
+    } catch {
+      toast.error("Could not enable notifications");
+    } finally {
+      setEnablingNotifs(false);
+    }
+  };
 
   const openChat = (targetUser: any) => {
     const participantId = String(targetUser?.id || targetUser?._id || "");
@@ -149,6 +189,43 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
           </button>
         </div>
       </header>
+
+      {/* Enable Push Notifications Banner (required user gesture on iOS PWAs) */}
+      {showNotifPrompt && (
+        <div className="shrink-0 px-4 sm:px-6 py-2.5 bg-indigo-50 dark:bg-indigo-950/50 border-b border-indigo-100 dark:border-indigo-900/60 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+              <Bell className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                Turn on message & call alerts
+              </p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
+                Get notified even when the app is minimized
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleEnableNotifications}
+              disabled={enablingNotifs}
+              className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {enablingNotifs ? "Enabling..." : "Enable"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowNotifPrompt(false)}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer"
+              aria-label="Dismiss"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Filter bar for existing chats */}
       {chatLists.length > 0 && (

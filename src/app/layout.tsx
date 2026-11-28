@@ -24,6 +24,11 @@ export const metadata: Metadata = {
     apple: "/images/connect-us-logo.png",
   },
   manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "ConnectUs",
+  },
 };
 
 export const viewport: Viewport = {

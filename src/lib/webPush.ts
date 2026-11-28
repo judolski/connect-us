@@ -14,9 +14,10 @@ function ensureVapidConfigured(): boolean {
     return false;
   }
 
+  const baseUrl = process.env.NEXT_PUBLIC_Base_Url || "";
   const subject =
     process.env.VAPID_SUBJECT ||
-    process.env.NEXT_PUBLIC_Base_Url ||
+    (baseUrl.startsWith("https://") ? baseUrl : "") ||
     "mailto:support@connect-us.app";
 
   try {
@@ -79,6 +80,11 @@ export async function sendPushToUser(
             message
           );
         } catch (err: any) {
+          console.error(
+            "[webPush] sendNotification error:",
+            err?.statusCode,
+            err?.body || err?.message
+          );
           // Remove expired or unsubscribed endpoints
           if (err?.statusCode === 404 || err?.statusCode === 410) {
             await PushSubscription.deleteOne({ _id: sub._id }).catch(() => {});

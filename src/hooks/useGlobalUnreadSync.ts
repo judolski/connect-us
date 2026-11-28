@@ -21,10 +21,14 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return outputArray;
 }
 
-async function registerWebPush(): Promise<void> {
-  if (typeof window === "undefined") return;
-  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
-  if (Notification.permission !== "granted") return;
+export async function registerWebPush(): Promise<{ ok: boolean; reason?: string }> {
+  if (typeof window === "undefined") return { ok: false, reason: "ssr" };
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+    return { ok: false, reason: "unsupported" };
+  }
+  if (!("Notification" in window) || Notification.permission !== "granted") {
+    return { ok: false, reason: "not-granted" };
+  }
 
   try {
     const reg = await navigator.serviceWorker.ready;
@@ -34,13 +38,13 @@ async function registerWebPush(): Promise<void> {
       await api
         .post("/api/push/subscribe", { subscription: existing.toJSON() })
         .catch(() => {});
-      return;
+      return { ok: true };
     }
 
     // Fetch VAPID public key and subscribe
     const keyRes = await api.get("/api/push/vapid-public-key");
     const vapidPublicKey: string = keyRes.data?.publicKey || "";
-    if (!vapidPublicKey) return;
+    if (!vapidPublicKey) return { ok: false, reason: "missing-vapid-key" };
 
     const subscription = await reg.pushManager.subscribe({
       userVisibleOnly: true,
@@ -50,8 +54,9 @@ async function registerWebPush(): Promise<void> {
     await api
       .post("/api/push/subscribe", { subscription: subscription.toJSON() })
       .catch(() => {});
-  } catch {
-    // Push subscription is non-critical
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, reason: err?.message || "subscribe-failed" };
   }
 }
 
@@ -64,15 +69,26 @@ export function useGlobalUnreadSync(userId: string | null | undefined, enabled: 
 
     const getParticipantId = (p: any) => String(p?.id || p?._id || "");
 
-    // Request notification permission once if user hasn't made a choice yet
+    // Request notification permission once if user hasn't made a choice yet (works on Android/Desktop; iOS requires user tap)
     if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
       requestNotificationPermission()
         .then(() => registerWebPush())
         .catch(() => {});
-    } else if (typeof window !== "undefined" && Notification.permission === "granted") {
+    } else if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
       // Already granted — subscribe/refresh Web Push silently
       registerWebPush().catch(() => {});
     }
+
+    const handleVisibilityChange = () => {
+      if (
+        document.visibilityState === "visible" &&
+        "Notification" in window &&
+        Notification.permission === "granted"
+      ) {
+        registerWebPush().catch(() => {});
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     // Helper to refresh global unread count and full chat list
     const refreshCount = async () => {
@@ -238,6 +254,7 @@ export function useGlobalUnreadSync(userId: string | null | undefined, enabled: 
     );
 
     return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       channel.unbind_all();
       channel.unsubscribe();
       presenceChannel.unbind_all();
