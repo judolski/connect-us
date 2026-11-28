@@ -25,7 +25,7 @@ export async function GET(req: Request) {
       })
       .populate({
         path: "lastMessage",
-        select: "message isRead senderId createdAt -__v",
+        select: "message isRead isDelivered senderId createdAt -__v",
       });
 
     const formattedChatList = await Promise.all(

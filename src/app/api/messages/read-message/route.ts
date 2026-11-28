@@ -30,7 +30,7 @@ export async function POST(req: Request) {
 
     await Message.updateMany(
       { _id: { $in: messageIds } },
-      { $set: { isRead: true } }
+      { $set: { isRead: true, isDelivered: true } }
     );
 
     const eventName = "message-read";

@@ -9,10 +9,12 @@ import { AuthData } from "@/types/authData";
 import Pusher from "pusher-js";
 import { IChatList } from "@/types/message";
 import Loader from "@/components/loader";
+import { useChatStore } from "@/stores/useChatStore";
 
 const ChatPage = () => {
   const [chatLists, setChatLists] = useState<IChatList[]>([]);
   const [loading, setLoading] = useState(true);
+  const setTotalUnreadCount = useChatStore((s) => s.setTotalUnreadCount);
 
   const router = useRouter();
 
@@ -25,6 +27,15 @@ const ChatPage = () => {
       return;
     }
   }, []);
+
+  useEffect(() => {
+    const total = chatLists.reduce(
+      (sum, chat) => sum + (chat.unreadCount || 0),
+      0
+    );
+    setTotalUnreadCount(total);
+    document.title = total > 0 ? `(${total}) ContactUs` : "ContactUs";
+  }, [chatLists, setTotalUnreadCount]);
 
   useEffect(() => {
     const raw = localStorage.getItem("authData");
@@ -66,16 +77,52 @@ const ChatPage = () => {
           chat.lastMessage?._id && messageIds.includes(chat.lastMessage._id)
             ? {
                 ...chat,
-                lastMessage: { ...chat.lastMessage, isRead: true },
+                lastMessage: {
+                  ...chat.lastMessage,
+                  isRead: true,
+                  isDelivered: true,
+                },
               }
             : chat
         )
       );
     });
 
+    channel.bind("message-delivered", (messageIds: string[]) => {
+      setChatLists((prev) =>
+        prev.map((chat) =>
+          chat.lastMessage?._id && messageIds.includes(chat.lastMessage._id)
+            ? {
+                ...chat,
+                lastMessage: { ...chat.lastMessage, isDelivered: true },
+              }
+            : chat
+        )
+      );
+    });
+
+    const presenceChannel = pusher.subscribe("presence-channel");
+    presenceChannel.bind(
+      "user-status-changed",
+      (data: { userId: string; status: string }) => {
+        setChatLists((prev) =>
+          prev.map((chat) =>
+            String(chat.participant.id) === String(data.userId)
+              ? {
+                  ...chat,
+                  participant: { ...chat.participant, status: data.status },
+                }
+              : chat
+          )
+        );
+      }
+    );
+
     return () => {
       channel.unbind_all();
       channel.unsubscribe();
+      presenceChannel.unbind_all();
+      presenceChannel.unsubscribe();
       pusher.disconnect();
     };
   }, []);

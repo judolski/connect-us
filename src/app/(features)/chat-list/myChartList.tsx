@@ -251,10 +251,16 @@ const ChatList = ({ chatLists }: ChatListProps) => {
                                 className="w-3.5 h-3.5 text-emerald-500 shrink-0"
                                 aria-label="Read"
                               />
+                            ) : chat.lastMessage?.isDelivered ||
+                              chat.participant.status === "online" ? (
+                              <CheckCheck
+                                className="w-3.5 h-3.5 text-slate-400 shrink-0"
+                                aria-label="Delivered"
+                              />
                             ) : (
                               <Check
                                 className="w-3.5 h-3.5 text-slate-400 shrink-0"
-                                aria-label="Delivered"
+                                aria-label="Sent"
                               />
                             ))}
                           <p

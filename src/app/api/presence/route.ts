@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { User } from "@/models/user";
+import { Message } from "@/models/message";
 import { connectToDatabase } from "@/lib/db";
 import Pusher from "pusher";
 import { logger } from "@/lib/logger";
@@ -61,6 +62,49 @@ export async function POST(request: NextRequest) {
       firstName: user.firstName,
       lastName: user.lastName,
     });
+
+    // When a user comes online, mark their pending incoming messages as delivered
+    if (status === "online") {
+      const undelivered = await Message.find({
+        receiverId: user._id,
+        isDelivered: false,
+        isDeleted: { $ne: true },
+      })
+        .select("_id senderId")
+        .lean<{ _id: any; senderId: any }[]>();
+
+      if (undelivered.length > 0) {
+        const undeliveredIds = undelivered.map((m) => m._id);
+        await Message.updateMany(
+          { _id: { $in: undeliveredIds } },
+          { $set: { isDelivered: true } }
+        );
+
+        const bySender = new Map<string, string[]>();
+        for (const m of undelivered) {
+          const sId = String(m.senderId);
+          const list = bySender.get(sId) || [];
+          list.push(String(m._id));
+          bySender.set(sId, list);
+        }
+
+        await Promise.all(
+          Array.from(bySender.entries()).map(async ([sId, msgIds]) => {
+            const sortedIds = [sId, String(user._id)].sort();
+            await pusher.trigger(
+              `private-chat-${sortedIds[0]}-${sortedIds[1]}`,
+              "message-delivered",
+              msgIds
+            );
+            await pusher.trigger(
+              `private-chat-${sId}`,
+              "message-delivered",
+              msgIds
+            );
+          })
+        );
+      }
+    }
 
     logger.debug("User presence updated", { userId, status });
 

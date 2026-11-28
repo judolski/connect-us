@@ -73,6 +73,7 @@ export default function ChatPage() {
     setMessages,
     addMessage,
     updateReadStatus,
+    updateDeliveredStatus,
     socketId,
     setSocketId,
   } = useChatStore();
@@ -187,6 +188,10 @@ export default function ChatPage() {
 
     channel.bind("message-read", (messageIds: string[]) => {
       updateReadStatus(messageIds);
+    });
+
+    channel.bind("message-delivered", (messageIds: string[]) => {
+      updateDeliveredStatus(messageIds);
     });
 
     channel.bind("user-typing", (data: { userId: string }) => {
@@ -472,7 +477,7 @@ export default function ChatPage() {
             </div>
 
             {msg.chats?.map(
-              ({ senderId: msgSender, createdAt, message: text, attachments, isRead, id }, idx) => {
+              ({ senderId: msgSender, createdAt, message: text, attachments, isDelivered, isRead, id }, idx) => {
                 const user: AuthData = useAuthStore.getState()
                   .authDataValue as AuthData;
                 const isMine = msgSender?.id === user.id;
@@ -559,9 +564,20 @@ export default function ChatPage() {
                                 id === "failed" ? (
                                   <XCircle className="w-3.5 h-3.5 text-red-300" />
                                 ) : isRead ? (
-                                  <CheckCheck className="w-3.5 h-3.5 text-emerald-300" />
+                                  <CheckCheck
+                                    className="w-3.5 h-3.5 text-emerald-400"
+                                    aria-label="Read"
+                                  />
+                                ) : isDelivered || receiverStatus === "online" ? (
+                                  <CheckCheck
+                                    className="w-3.5 h-3.5 text-indigo-200"
+                                    aria-label="Delivered"
+                                  />
                                 ) : (
-                                  <Check className="w-3.5 h-3.5 text-indigo-200" />
+                                  <Check
+                                    className="w-3.5 h-3.5 text-indigo-200"
+                                    aria-label="Sent"
+                                  />
                                 )
                               ) : (
                                 <Clock className="w-3 h-3 text-indigo-200" />

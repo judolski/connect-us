@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { MessageSquare, User } from "lucide-react";
 import clsx from "clsx";
+import { useChatStore } from "@/stores/useChatStore";
 
 const menus = [
   { label: "Chats", icon: MessageSquare, url: "/chat-list" },
@@ -14,6 +15,7 @@ const BottomNavigation: React.FC = () => {
   const pathname = usePathname();
   const router = useRouter();
   const [isClient, setIsClient] = useState(false);
+  const totalUnreadCount = useChatStore((s) => s.totalUnreadCount);
 
   useEffect(() => {
     setIsClient(true);
@@ -44,6 +46,19 @@ const BottomNavigation: React.FC = () => {
           >
             <Icon className="w-4 h-4" />
             <span>{menu.label}</span>
+            {menu.url === "/chat-list" && totalUnreadCount > 0 && (
+              <span
+                aria-label={`${totalUnreadCount} unread chats`}
+                className={clsx(
+                  "min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center",
+                  isActive
+                    ? "bg-white text-indigo-600"
+                    : "bg-indigo-600 text-white"
+                )}
+              >
+                {totalUnreadCount > 99 ? "99+" : totalUnreadCount}
+              </span>
+            )}
           </button>
         );
       })}

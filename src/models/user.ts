@@ -20,8 +20,8 @@ const UserSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["active", "inactive", "blocked"],
-      default: "active",
+      enum: ["online", "away", "offline", "active", "inactive", "blocked"],
+      default: "offline",
     },
     lastSeen: {
       type: Date,

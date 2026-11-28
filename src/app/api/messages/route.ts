@@ -2,6 +2,7 @@ import { statusCodes } from "@/constants/error";
 import { connectToDatabase } from "@/lib/db";
 import { ChatList } from "@/models/chatList";
 import { Message } from "@/models/message";
+import { User } from "@/models/user";
 import { ResponseBody } from "@/utils/apiResponse";
 import { extractUserInfoFromToken } from "@/utils/auth";
 import mongoose from "mongoose";
@@ -57,6 +58,11 @@ export async function POST(req: Request) {
     const sortedIds = [senderId, receiverId].sort(); // sorts alphabetically
     const channelName = `private-chat-${sortedIds[0]}-${sortedIds[1]}`;
 
+    const recipient = await User.findById(receiverId).select("status").lean<{ status?: string }>();
+    if (recipient?.status === "online") {
+      body.isDelivered = true;
+    }
+
     const saved = await Message.create(body);
     const populatedMsg = await Message.findById(saved._id)
       .populate({ path: "senderId", select: "-isDeleted -__v" })
@@ -90,7 +96,7 @@ export async function POST(req: Request) {
       })
       .populate({
         path: "lastMessage",
-        select: "message isRead senderId createdAt -__v",
+        select: "message isRead isDelivered senderId createdAt -__v",
       });
 
     const formattedChat = {

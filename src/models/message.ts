@@ -22,6 +22,7 @@ const MessageSchema = new mongoose.Schema(
         size: { type: Number, required: true },
       },
     ],
+    isDelivered: { type: Boolean, default: false },
     isRead: { type: Boolean, default: false },
     isDeleted: {
       type: Boolean,

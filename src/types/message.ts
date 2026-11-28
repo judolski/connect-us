@@ -15,6 +15,7 @@ export type Message = {
   senderId: AuthData;
   message: string;
   attachments?: Attachment[];
+  isDelivered?: boolean;
   isRead: boolean;
   createdAt: string;
   updatedAt: string;
@@ -29,6 +30,7 @@ export type ILastMessage = {
   _id: string;
   message: string;
   createdAt: string;
+  isDelivered?: boolean;
   isRead: boolean;
   senderId?: string; // the mongo _id of who sent the last message
 };

@@ -8,6 +8,10 @@ interface ChatState {
   setMessages: (msgs: Message[]) => void;
   addMessage: (msg: Message) => void;
   updateReadStatus: (messageIds: string[]) => void;
+  updateDeliveredStatus: (messageIds: string[]) => void;
+
+  totalUnreadCount: number;
+  setTotalUnreadCount: (count: number) => void;
 
   socketId: string;
   setSocketId: (socketId: string) => void;
@@ -70,12 +74,29 @@ export const useChatStore = create<ChatState>((set) => ({
       const updatedMessages = state.messages.map((group) => ({
         ...group,
         chats: group.chats.map((chat) =>
-          messageIds.includes(chat.id) ? { ...chat, isRead: true } : chat
+          messageIds.includes(chat.id)
+            ? { ...chat, isRead: true, isDelivered: true }
+            : chat
         ),
       }));
       return { messages: updatedMessages };
     });
   },
+  updateDeliveredStatus: (messageIds: string[]) => {
+    set((state) => {
+      if (messageIds.length === 0) return { messages: state.messages };
+
+      const updatedMessages = state.messages.map((group) => ({
+        ...group,
+        chats: group.chats.map((chat) =>
+          messageIds.includes(chat.id) ? { ...chat, isDelivered: true } : chat
+        ),
+      }));
+      return { messages: updatedMessages };
+    });
+  },
+  totalUnreadCount: 0,
+  setTotalUnreadCount: (totalUnreadCount) => set({ totalUnreadCount }),
   socketId: "",
   setSocketId: (socketId) => set({ socketId }),
 }));
