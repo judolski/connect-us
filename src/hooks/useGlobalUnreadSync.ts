@@ -4,19 +4,25 @@ import { useEffect } from "react";
 import api from "@/lib/axios";
 import Pusher from "pusher-js";
 import { useChatStore } from "@/stores/useChatStore";
+import { IChatList } from "@/types/message";
 
 export function useGlobalUnreadSync(userId: string | null | undefined, enabled: boolean) {
   const setTotalUnreadCount = useChatStore((s) => s.setTotalUnreadCount);
+  const setChatLists = useChatStore((s) => s.setChatLists);
 
   useEffect(() => {
     if (!enabled || !userId) return;
 
-    // Helper to refresh global unread count
+    const getParticipantId = (p: any) => String(p?.id || p?._id || "");
+
+    // Helper to refresh global unread count and full chat list
     const refreshCount = async () => {
       try {
         const res = await api.get(`/api/users/chat-list?t=${Date.now()}`);
         if (res.data.success && Array.isArray(res.data.data)) {
-          const total = res.data.data.reduce(
+          const chats: IChatList[] = res.data.data;
+          setChatLists(chats);
+          const total = chats.reduce(
             (sum: number, chat: any) => sum + (chat.unreadCount || 0),
             0
           );
@@ -44,19 +50,123 @@ export function useGlobalUnreadSync(userId: string | null | undefined, enabled: 
     const channel = pusher.subscribe(channelName);
 
     // Whenever a new message or chat update arrives for this user
-    channel.bind("chat-list", () => {
+    channel.bind("chat-list", (data: IChatList) => {
+      if (data && data.participant) {
+        setChatLists((prev) => {
+          const dataPartId = getParticipantId(data.participant);
+          const existingChat = prev.find(
+            (chat) => getParticipantId(chat.participant) === dataPartId
+          );
+          const newUnreadCount =
+            typeof data.unreadCount === "number" && data.unreadCount > 0
+              ? data.unreadCount
+              : (existingChat?.unreadCount || 0) + 1;
+
+          const updated: IChatList = {
+            ...data,
+            unreadCount: newUnreadCount,
+          };
+          const rest = prev.filter(
+            (chat) => getParticipantId(chat.participant) !== dataPartId
+          );
+          const nextList = [updated, ...rest];
+          const newTotal = nextList.reduce(
+            (sum, c) => sum + (c.unreadCount || 0),
+            0
+          );
+          setTotalUnreadCount(newTotal);
+          document.title = newTotal > 0 ? `(${newTotal}) ConnectUs` : "ConnectUs";
+          return nextList;
+        });
+      }
       refreshCount();
     });
 
     // Whenever this user marks messages as read
-    channel.bind("chat-read", () => {
+    channel.bind("chat-read", (data: { senderId: string }) => {
+      if (data?.senderId) {
+        const targetId = String(data.senderId);
+        setChatLists((prev) => {
+          const nextList = prev.map((chat) =>
+            getParticipantId(chat.participant) === targetId
+              ? { ...chat, unreadCount: 0 }
+              : chat
+          );
+          const newTotal = nextList.reduce(
+            (sum, c) => sum + (c.unreadCount || 0),
+            0
+          );
+          setTotalUnreadCount(newTotal);
+          document.title = newTotal > 0 ? `(${newTotal}) ConnectUs` : "ConnectUs";
+          return nextList;
+        });
+      }
       refreshCount();
     });
+
+    // Message ticks update in real time
+    channel.bind("message-read", (messageIds: string[]) => {
+      const idSet = new Set((messageIds || []).map((id) => String(id)));
+      setChatLists((prev) =>
+        prev.map((chat) => {
+          const msgId = String(
+            chat.lastMessage?._id || (chat.lastMessage as any)?.id || ""
+          );
+          return msgId && idSet.has(msgId)
+            ? {
+                ...chat,
+                lastMessage: {
+                  ...chat.lastMessage,
+                  isRead: true,
+                  isDelivered: true,
+                },
+              }
+            : chat;
+        })
+      );
+    });
+
+    channel.bind("message-delivered", (messageIds: string[]) => {
+      const idSet = new Set((messageIds || []).map((id) => String(id)));
+      setChatLists((prev) =>
+        prev.map((chat) => {
+          const msgId = String(
+            chat.lastMessage?._id || (chat.lastMessage as any)?.id || ""
+          );
+          return msgId && idSet.has(msgId)
+            ? {
+                ...chat,
+                lastMessage: { ...chat.lastMessage, isDelivered: true },
+              }
+            : chat;
+        })
+      );
+    });
+
+    const presenceChannel = pusher.subscribe("presence-channel");
+    presenceChannel.bind(
+      "user-status-changed",
+      (data: { userId: string; status: string }) => {
+        const targetId = String(data.userId);
+        setChatLists((prev) =>
+          prev.map((chat) =>
+            getParticipantId(chat.participant) === targetId
+              ? {
+                  ...chat,
+                  participant: { ...chat.participant, status: data.status },
+                }
+              : chat
+          )
+        );
+      }
+    );
 
     return () => {
       channel.unbind_all();
       channel.unsubscribe();
+      presenceChannel.unbind_all();
+      presenceChannel.unsubscribe();
       pusher.disconnect();
     };
-  }, [userId, enabled, setTotalUnreadCount]);
+  }, [userId, enabled, setTotalUnreadCount, setChatLists]);
 }

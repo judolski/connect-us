@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAuthStore } from "@/stores/authStore";
+import { useChatStore } from "@/stores/useChatStore";
 import {
   Search,
   X,
@@ -27,10 +28,12 @@ interface ChatListProps {
 const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
   const router = useRouter();
   const currentUserId = useAuthStore((s) => s.authDataValue?.id);
-  const totalUnread = chatLists.reduce(
+  const storeTotalUnread = useChatStore((s) => s.totalUnreadCount);
+  const listUnread = chatLists.reduce(
     (sum, chat) => sum + (chat.unreadCount || 0),
     0
   );
+  const totalUnread = storeTotalUnread > 0 ? storeTotalUnread : listUnread;
 
   const [phone, setPhone] = useState<string>("");
   const [isSearching, setIsSearching] = useState<boolean>(false);

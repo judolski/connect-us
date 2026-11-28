@@ -1,4 +1,4 @@
-import { GroupedMessage, Message } from "@/types/message";
+import { GroupedMessage, Message, IChatList } from "@/types/message";
 import { group } from "console";
 import { format } from "date-fns";
 import { create } from "zustand";
@@ -9,6 +9,11 @@ interface ChatState {
   addMessage: (msg: Message) => void;
   updateReadStatus: (messageIds: string[]) => void;
   updateDeliveredStatus: (messageIds: string[]) => void;
+
+  chatLists: IChatList[];
+  setChatLists: (
+    chatLists: IChatList[] | ((prev: IChatList[]) => IChatList[])
+  ) => void;
 
   totalUnreadCount: number;
   setTotalUnreadCount: (count: number) => void;
@@ -95,6 +100,12 @@ export const useChatStore = create<ChatState>((set) => ({
       return { messages: updatedMessages };
     });
   },
+  chatLists: [],
+  setChatLists: (updater) =>
+    set((state) => ({
+      chatLists:
+        typeof updater === "function" ? updater(state.chatLists) : updater,
+    })),
   totalUnreadCount: 0,
   setTotalUnreadCount: (totalUnreadCount) => set({ totalUnreadCount }),
   socketId: "",
