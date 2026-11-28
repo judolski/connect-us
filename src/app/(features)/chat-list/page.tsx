@@ -50,32 +50,36 @@ const ChatPage = () => {
     const channelName = `private-chat-${user.id}`;
     const channel = pusher.subscribe(channelName);
 
+    const getParticipantId = (p: any) => String(p?.id || p?._id || "");
+
     channel.bind("chat-list", (data: IChatList) => {
       setChatLists((prev) => {
+        const dataPartId = getParticipantId(data.participant);
         const existingChat = prev.find(
-          (chat) => chat.participant.id === data.participant.id
+          (chat) => getParticipantId(chat.participant) === dataPartId
         );
-        if (existingChat) {
-          const updated = {
-            ...data,
-            unreadCount: (existingChat.unreadCount || 0) + 1,
-          };
-          return [
-            updated,
-            ...prev.filter(
-              (chat) => chat.participant.id !== data.participant.id
-            ),
-          ];
-        }
-        return [data, ...prev];
+        const newUnreadCount =
+          typeof data.unreadCount === "number" && data.unreadCount > 0
+            ? data.unreadCount
+            : (existingChat?.unreadCount || 0) + 1;
+
+        const updated: IChatList = {
+          ...data,
+          unreadCount: newUnreadCount,
+        };
+        const rest = prev.filter(
+          (chat) => getParticipantId(chat.participant) !== dataPartId
+        );
+        return [updated, ...rest];
       });
     });
 
     // When THIS user reads messages from a sender, clear that chat's unread badge
     channel.bind("chat-read", (data: { senderId: string }) => {
+      const targetSenderId = String(data.senderId);
       setChatLists((prev) =>
         prev.map((chat) =>
-          String(chat.participant.id) === String(data.senderId)
+          getParticipantId(chat.participant) === targetSenderId
             ? { ...chat, unreadCount: 0 }
             : chat
         )
@@ -83,9 +87,11 @@ const ChatPage = () => {
     });
 
     channel.bind("message-read", (messageIds: string[]) => {
+      const idSet = new Set((messageIds || []).map((id) => String(id)));
       setChatLists((prev) =>
-        prev.map((chat) =>
-          chat.lastMessage?._id && messageIds.includes(chat.lastMessage._id)
+        prev.map((chat) => {
+          const msgId = String(chat.lastMessage?._id || (chat.lastMessage as any)?.id || "");
+          return msgId && idSet.has(msgId)
             ? {
                 ...chat,
                 lastMessage: {
@@ -94,21 +100,23 @@ const ChatPage = () => {
                   isDelivered: true,
                 },
               }
-            : chat
-        )
+            : chat;
+        })
       );
     });
 
     channel.bind("message-delivered", (messageIds: string[]) => {
+      const idSet = new Set((messageIds || []).map((id) => String(id)));
       setChatLists((prev) =>
-        prev.map((chat) =>
-          chat.lastMessage?._id && messageIds.includes(chat.lastMessage._id)
+        prev.map((chat) => {
+          const msgId = String(chat.lastMessage?._id || (chat.lastMessage as any)?.id || "");
+          return msgId && idSet.has(msgId)
             ? {
                 ...chat,
                 lastMessage: { ...chat.lastMessage, isDelivered: true },
               }
-            : chat
-        )
+            : chat;
+        })
       );
     });
 
@@ -116,9 +124,10 @@ const ChatPage = () => {
     presenceChannel.bind(
       "user-status-changed",
       (data: { userId: string; status: string }) => {
+        const targetId = String(data.userId);
         setChatLists((prev) =>
           prev.map((chat) =>
-            String(chat.participant.id) === String(data.userId)
+            getParticipantId(chat.participant) === targetId
               ? {
                   ...chat,
                   participant: { ...chat.participant, status: data.status },
@@ -157,9 +166,10 @@ const ChatPage = () => {
   };
 
   return loading ? <Loader type="chat-list" /> : <ChatList chatLists={chatLists} onChatOpen={(participantId) => {
+    const targetId = String(participantId);
     setChatLists((prev) =>
       prev.map((chat) =>
-        String(chat.participant.id) === String(participantId)
+        String(chat.participant.id || (chat.participant as any)._id) === targetId
           ? { ...chat, unreadCount: 0 }
           : chat
       )

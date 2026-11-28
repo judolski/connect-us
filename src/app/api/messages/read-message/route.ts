@@ -44,14 +44,14 @@ export async function POST(req: Request) {
       });
     }
 
-    // Notify the reader's own chat-list that they have cleared unread messages
+    // Notify the reader's own chat-list and layout that they have cleared unread messages
     // from this sender, so the badge resets in real-time without a refresh.
+    // Do NOT pass socket_id exclusion so that the reader's client receives this event!
     if (receiverId && senderId) {
       await pusher.trigger(
         `private-chat-${receiverId}`,
         "chat-read",
-        { senderId },
-        { socket_id: socketId }
+        { senderId: senderId.toString() }
       );
     }
 

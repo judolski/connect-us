@@ -7,6 +7,7 @@ import BottomNavigation from "./BottomNavigation";
 import { useAuthStore } from "@/stores/authStore";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { usePresence } from "@/hooks/usePresence";
+import { useGlobalUnreadSync } from "@/hooks/useGlobalUnreadSync";
 
 export default function ClientLayout({
   children,
@@ -22,6 +23,9 @@ export default function ClientLayout({
     userId: authDataValue?.id ?? null,
     enabled: isLoggedIn(),
   });
+
+  // Track unread badge across the entire app in real time
+  useGlobalUnreadSync(authDataValue?.id, isLoggedIn());
 
   // whitelist for public routes
   const publicRoutes = ["/login", "/signup", "/create-account", "/"];

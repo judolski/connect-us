@@ -21,6 +21,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { toast } from "@/components/ui/Toast";
 import { useFileUpload } from "@/hooks/useFileUpload";
+import { ImageLightbox } from "@/components/ImageLightbox";
 
 function getInitials(firstName: string, lastName: string) {
   return (
@@ -51,6 +52,7 @@ const UserProfile = () => {
     createdAt: "",
   });
   const [draft, setDraft] = useState<IUser>(profile);
+  const [showImageModal, setShowImageModal] = useState(false);
 
   const { uploadImage, isLoading: isUploadingAvatar } = useFileUpload({
     showToast: false,
@@ -219,7 +221,15 @@ const UserProfile = () => {
                     }
                   }}
                 />
-                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-gradient-to-br from-indigo-500 to-violet-600 border-4 border-white dark:border-slate-900 shadow-lg overflow-hidden flex items-center justify-center text-3xl text-white font-bold select-none">
+                <div
+                  onClick={() => {
+                    if (profile.profileImage) setShowImageModal(true);
+                  }}
+                  className={`w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-gradient-to-br from-indigo-500 to-violet-600 border-4 border-white dark:border-slate-900 shadow-lg overflow-hidden flex items-center justify-center text-3xl text-white font-bold select-none ${
+                    profile.profileImage ? "cursor-pointer hover:opacity-95" : ""
+                  }`}
+                  title={profile.profileImage ? "Click to view full photo" : undefined}
+                >
                   {profile.profileImage ? (
                     <img
                       src={profile.profileImage}
@@ -426,6 +436,15 @@ const UserProfile = () => {
           <span>Sign Out</span>
         </button>
       </div>
+
+      {/* Full-Screen Profile Picture Lightbox */}
+      <ImageLightbox
+        isOpen={showImageModal}
+        onClose={() => setShowImageModal(false)}
+        imageUrl={profile.profileImage}
+        title={`${profileName.firstName} ${profileName.lastName}`}
+        subtitle={profile.email}
+      />
     </div>
   );
 };

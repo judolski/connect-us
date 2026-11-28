@@ -99,11 +99,27 @@ export async function POST(req: Request) {
         select: "message isRead isDelivered senderId createdAt -__v",
       });
 
+    // Calculate the accurate total unread count for receiver from this sender
+    const realUnreadCount = await Message.countDocuments({
+      senderId: new mongoose.Types.ObjectId(senderId),
+      receiverId: new mongoose.Types.ObjectId(receiverId),
+      isRead: false,
+      isDeleted: { $ne: true },
+    });
+
+    const senderObj = populatedMsg.senderId?.toObject
+      ? populatedMsg.senderId.toObject({ virtuals: true })
+      : populatedMsg.senderId;
+
     const formattedChat = {
-      id: chat.id,
-      participant: populatedMsg.senderId,
+      id: chat._id ? chat._id.toString() : chat.id,
+      participant: {
+        ...senderObj,
+        id: populatedMsg.senderId?._id?.toString() || populatedMsg.senderId?.id,
+        _id: populatedMsg.senderId?._id?.toString() || populatedMsg.senderId?.id,
+      },
       lastMessage: chat.lastMessage,
-      unreadCount: 1,
+      unreadCount: realUnreadCount,
     };
 
     const chatListChannelName = `private-chat-${receiverId.toString()}`;

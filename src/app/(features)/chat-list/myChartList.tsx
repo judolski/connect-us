@@ -17,6 +17,7 @@ import {
   Check,
   CheckCheck,
 } from "lucide-react";
+import { ImageLightbox } from "@/components/ImageLightbox";
 
 interface ChatListProps {
   chatLists: IChatList[];
@@ -35,6 +36,11 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [searching, setSearching] = useState<boolean>(false);
   const [user, setUser] = useState<IUser[] | null>(null);
+  const [viewerImage, setViewerImage] = useState<{
+    url: string;
+    title: string;
+    subtitle?: string;
+  } | null>(null);
 
   const openChat = (targetUser: IUser) => {
     // Optimistically clear the unread badge for this chat before navigating
@@ -225,7 +231,22 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
                   }`}
                 >
                   <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                    <div className="w-12 h-12 shrink-0 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center font-bold text-base shadow-sm overflow-hidden">
+                    <div
+                      className={`w-12 h-12 shrink-0 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center font-bold text-base shadow-sm overflow-hidden ${
+                        chat.participant.profileImage ? "hover:scale-105 transition-transform" : ""
+                      }`}
+                      onClick={(e) => {
+                        if (chat.participant.profileImage) {
+                          e.stopPropagation();
+                          setViewerImage({
+                            url: chat.participant.profileImage,
+                            title: `${chat.participant.firstName} ${chat.participant.lastName}`,
+                            subtitle: chat.participant.phoneNumber || chat.participant.email,
+                          });
+                        }
+                      }}
+                      title={chat.participant.profileImage ? "Click to view photo" : undefined}
+                    >
                       {chat.participant.profileImage ? (
                         <img
                           src={chat.participant.profileImage}
@@ -301,6 +322,15 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
           </ul>
         )}
       </div>
+
+      {/* Full-Screen Profile Picture Lightbox */}
+      <ImageLightbox
+        isOpen={!!viewerImage}
+        onClose={() => setViewerImage(null)}
+        imageUrl={viewerImage?.url}
+        title={viewerImage?.title}
+        subtitle={viewerImage?.subtitle}
+      />
     </div>
   );
 };

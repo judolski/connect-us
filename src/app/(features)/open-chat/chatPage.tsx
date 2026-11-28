@@ -25,6 +25,7 @@ import {
   Phone,
   Mail,
   Calendar,
+  Sparkles,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import Loader from "@/components/loader";
@@ -33,6 +34,8 @@ import { TypingIndicator } from "@/components/TypingIndicator";
 import { MessageSearchBar } from "@/components/MessageSearchBar";
 import { BlockUserDialog } from "@/components/BlockUserDialog";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ImageLightbox } from "@/components/ImageLightbox";
+import { ChatWallpaperModal } from "@/components/ChatWallpaperModal";
 import { useTypingIndicator } from "@/hooks/useTypingIndicator";
 import { useMessageSearch } from "@/hooks/useMessageSearch";
 import { useUserBlocking } from "@/hooks/useUserBlocking";
@@ -67,6 +70,9 @@ export default function ChatPage() {
     []
   );
   const [isDragging, setIsDragging] = useState(false);
+  const [chatWallpaper, setChatWallpaper] = useState<string | null>(null);
+  const [showWallpaperModal, setShowWallpaperModal] = useState(false);
+  const [previewProfileImage, setPreviewProfileImage] = useState<string | null>(null);
 
   const {
     messages,
@@ -130,6 +136,13 @@ export default function ChatPage() {
     setReceiverId(receiver.id);
     setsenderId(sender.id);
     setReceiverProfile(receiver);
+
+    const savedBg = localStorage.getItem(`chat_wallpaper_${receiver.id}`);
+    if (savedBg) {
+      setChatWallpaper(savedBg);
+    } else {
+      setChatWallpaper(null);
+    }
     setReceiverName(
       [receiver.firstName, receiver.lastName].filter(Boolean).join(" ") ||
         receiver.firstName
@@ -178,10 +191,12 @@ export default function ChatPage() {
     channel.bind("new-message", (data: Message) => {
       addMessage(data);
       setIsReceiverTyping(false);
+      const sId = String(data.senderId?.id || (data.senderId as any)?._id || receiver.id);
+      const rId = String(data.receiverId?.id || (data.receiverId as any)?._id || sender.id);
       readMessages(
-        [data.id],
-        data.senderId?.id,
-        data.receiverId?.id,
+        [data.id || (data as any)._id],
+        sId,
+        rId,
         pusher.connection.socket_id
       );
     });
@@ -228,17 +243,21 @@ export default function ChatPage() {
         setLoading(false);
         if (res.data.success) {
           setMessages(res.data.data || []);
-          const unreadMsgIds = res.data.data
+          const receiverTargetId = String(receiver.id || (receiver as any)._id);
+          const senderTargetId = String(sender.id || (sender as any)._id);
+          const unreadMsgIds = (res.data.data || [])
             .filter(
               (msg: Message) =>
-                !msg.isRead && receiver.id === msg.senderId.id
+                !msg.isRead &&
+                receiverTargetId ===
+                  String(msg.senderId?.id || (msg.senderId as any)?._id)
             )
-            .map((msg: Message) => msg.id);
+            .map((msg: Message) => msg.id || (msg as any)._id);
           if (unreadMsgIds.length > 0) {
             readMessages(
               unreadMsgIds,
-              sender.id,
-              receiver.id,
+              receiverTargetId,
+              senderTargetId,
               pusher.connection.socket_id
             );
           }
@@ -258,6 +277,17 @@ export default function ChatPage() {
       pusher.disconnect();
     };
   }, []);
+
+  const handleUpdateWallpaper = (val: string | null) => {
+    setChatWallpaper(val);
+    if (receiverId) {
+      if (val) {
+        localStorage.setItem(`chat_wallpaper_${receiverId}`, val);
+      } else {
+        localStorage.removeItem(`chat_wallpaper_${receiverId}`);
+      }
+    }
+  };
 
   const handleFileSelected = async (file: File) => {
     try {
@@ -370,7 +400,18 @@ export default function ChatPage() {
             className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-xl p-1 -ml-1 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
             aria-label="View contact details"
           >
-            <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center text-sm font-bold shadow-sm overflow-hidden">
+            <div
+              className={`w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center text-sm font-bold shadow-sm overflow-hidden ${
+                receiverProfile?.profileImage ? "hover:scale-105 transition-transform" : ""
+              }`}
+              onClick={(e) => {
+                if (receiverProfile?.profileImage) {
+                  e.stopPropagation();
+                  setPreviewProfileImage(receiverProfile.profileImage);
+                }
+              }}
+              title={receiverProfile?.profileImage ? "View full profile photo" : undefined}
+            >
               {receiverProfile?.profileImage ? (
                 <img
                   src={receiverProfile.profileImage}
@@ -397,6 +438,15 @@ export default function ChatPage() {
 
         <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
           <ThemeToggle size="sm" />
+          <button
+            type="button"
+            onClick={() => setShowWallpaperModal(true)}
+            className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+            aria-label="Change chat wallpaper"
+            title="Chat wallpaper"
+          >
+            <Sparkles className="w-4 h-4" />
+          </button>
           <button
             type="button"
             onClick={() => setShowContactInfo(true)}
@@ -475,7 +525,33 @@ export default function ChatPage() {
       )}
 
       {/* Messages List */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-6 py-3 space-y-4 bg-slate-50/60 dark:bg-slate-950/40">
+      <div
+        className={`flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-6 py-3 space-y-4 relative ${
+          !chatWallpaper ? "bg-slate-50/60 dark:bg-slate-950/40" : ""
+        }`}
+        style={
+          chatWallpaper
+            ? chatWallpaper.startsWith("data:") ||
+              chatWallpaper.startsWith("http") ||
+              chatWallpaper.startsWith("/")
+              ? {
+                  backgroundImage: `url(${chatWallpaper})`,
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                  backgroundRepeat: "no-repeat",
+                }
+              : {
+                  background: chatWallpaper,
+                  backgroundSize: chatWallpaper.includes("radial-gradient(rgba")
+                    ? "20px 20px"
+                    : undefined,
+                }
+            : undefined
+        }
+      >
+        {chatWallpaper && (
+          <div className="absolute inset-0 bg-white/20 dark:bg-slate-950/40 pointer-events-none -z-0" />
+        )}
         {messages?.map((msg) => (
           <div key={msg.date} className="space-y-2">
             <div className="flex justify-center my-2">
@@ -747,7 +823,19 @@ export default function ChatPage() {
                 <X className="w-4 h-4" />
               </button>
               <div className="flex flex-col items-center text-center">
-                <div className="w-20 h-20 rounded-full bg-white/20 backdrop-blur-md border-2 border-white/40 flex items-center justify-center text-2xl font-bold shadow-lg mb-3 overflow-hidden">
+                <div
+                  onClick={() => {
+                    if (receiverProfile?.profileImage) {
+                      setPreviewProfileImage(receiverProfile.profileImage);
+                    }
+                  }}
+                  className={`w-20 h-20 rounded-full bg-white/20 backdrop-blur-md border-2 border-white/40 flex items-center justify-center text-2xl font-bold shadow-lg mb-3 overflow-hidden select-none ${
+                    receiverProfile?.profileImage
+                      ? "cursor-pointer hover:scale-105 transition-transform"
+                      : ""
+                  }`}
+                  title={receiverProfile?.profileImage ? "Click to view full photo" : undefined}
+                >
                   {receiverProfile?.profileImage ? (
                     <img
                       src={receiverProfile.profileImage}
@@ -771,6 +859,32 @@ export default function ChatPage() {
             </div>
 
             <div className="p-5 space-y-3">
+              {/* Wallpaper customize option */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowContactInfo(false);
+                  setShowWallpaperModal(true);
+                }}
+                className="w-full flex items-center justify-between p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200/70 dark:border-indigo-800 text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
+                  <div className="text-left">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">
+                      Chat Wallpaper
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {chatWallpaper ? "Custom wallpaper active" : "Default clean wallpaper"}
+                    </div>
+                  </div>
+                </div>
+                <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                  Change
+                </span>
+              </button>
               {receiverProfile?.phoneNumber && (
                 <div className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
                   <div className="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
@@ -870,6 +984,24 @@ export default function ChatPage() {
             await blockUser(receiverId, reason);
           }
         }}
+      />
+
+      {/* Full-Screen Profile Picture Lightbox */}
+      <ImageLightbox
+        isOpen={!!previewProfileImage}
+        onClose={() => setPreviewProfileImage(null)}
+        imageUrl={previewProfileImage}
+        title={receiverName}
+        subtitle={receiverProfile?.email || receiverProfile?.phoneNumber}
+      />
+
+      {/* Per-Chat Wallpaper Picker Modal */}
+      <ChatWallpaperModal
+        isOpen={showWallpaperModal}
+        onClose={() => setShowWallpaperModal(false)}
+        currentWallpaper={chatWallpaper}
+        onSelectWallpaper={handleUpdateWallpaper}
+        contactName={receiverName}
       />
     </div>
   );
