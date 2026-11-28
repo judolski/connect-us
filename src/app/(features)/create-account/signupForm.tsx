@@ -2,7 +2,8 @@
 
 import api from "@/lib/axios";
 import { useEffect, useState } from "react";
-import { User, Mail, Phone, Lock, CheckCircle2, ArrowRight } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { User, Mail, Phone, Lock, CheckCircle2, ArrowRight, Eye, EyeOff, AlertCircle } from "lucide-react";
 
 export type UserFormData = {
   firstName: string;
@@ -14,7 +15,9 @@ export type UserFormData = {
 };
 
 export default function UserForm() {
+  const router = useRouter();
   const [isClient, setIsClient] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const [formData, setFormData] = useState<UserFormData>({
     firstName: "",
@@ -55,6 +58,10 @@ export default function UserForm() {
           phoneNumber: "",
           password: "",
         });
+        // Redirect to login after 2s
+        setTimeout(() => {
+          router.push("/login");
+        }, 2000);
       } else {
         setError(message || "Could not create account");
       }
@@ -70,26 +77,44 @@ export default function UserForm() {
 
   if (!isClient) return null;
 
-  const fields = [
-    { label: "First Name", name: "firstName", type: "text", icon: User, placeholder: "Jane" },
-    { label: "Last Name", name: "lastName", type: "text", icon: User, placeholder: "Doe" },
-    { label: "Email", name: "email", type: "email", icon: Mail, placeholder: "jane@example.com" },
-    { label: "Phone Number", name: "phoneNumber", type: "tel", icon: Phone, placeholder: "08012345678" },
-    { label: "Password", name: "password", type: "password", icon: Lock, placeholder: "••••••••" },
+  // Success state — full card
+  if (success) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-4 py-8 text-center">
+        <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center">
+          <CheckCircle2 className="w-8 h-8 text-emerald-600 dark:text-emerald-400" />
+        </div>
+        <div>
+          <h3 className="text-lg font-bold text-slate-900 dark:text-white">Account Created!</h3>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Your account is ready. Redirecting you to sign in…
+          </p>
+        </div>
+        <div className="w-6 h-6 border-2 border-indigo-400/40 border-t-indigo-500 rounded-full animate-spin mt-2" />
+      </div>
+    );
+  }
+
+  const textFields = [
+    { label: "First Name", name: "firstName", type: "text", icon: User, placeholder: "Jane", autoComplete: "given-name" },
+    { label: "Last Name", name: "lastName", type: "text", icon: User, placeholder: "Doe", autoComplete: "family-name" },
+    { label: "Email", name: "email", type: "email", icon: Mail, placeholder: "jane@example.com", autoComplete: "email" },
+    { label: "Phone Number", name: "phoneNumber", type: "tel", icon: Phone, placeholder: "08012345678", autoComplete: "tel" },
   ];
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3.5 w-full">
-      {fields.map(({ label, name, type, icon: Icon, placeholder }) => (
-        <div key={name} className="space-y-1">
+      {/* Text fields */}
+      {textFields.map(({ label, name, type, icon: Icon, placeholder, autoComplete }) => (
+        <div key={name} className="space-y-1.5">
           <label
             htmlFor={name}
             className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
           >
             {label}
           </label>
-          <div className="relative">
-            <Icon className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="relative group">
+            <Icon className="w-4 h-4 text-slate-400 group-focus-within:text-indigo-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none transition-colors" />
             <input
               id={name}
               name={name}
@@ -97,30 +122,63 @@ export default function UserForm() {
               value={formData[name]}
               onChange={handleChange}
               placeholder={placeholder}
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
+              autoComplete={autoComplete}
+              className="w-full pl-10 pr-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/70 focus:border-transparent transition-all"
               required
             />
           </div>
         </div>
       ))}
 
-      {success && (
-        <div className="flex items-center gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 px-3.5 py-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>Account created! You can now sign in.</span>
+      {/* Password field with show/hide */}
+      <div className="space-y-1.5">
+        <label
+          htmlFor="password"
+          className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+        >
+          Password
+        </label>
+        <div className="relative group">
+          <Lock className="w-4 h-4 text-slate-400 group-focus-within:text-indigo-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none transition-colors" />
+          <input
+            id="password"
+            name="password"
+            type={showPassword ? "text" : "password"}
+            value={formData.password}
+            onChange={handleChange}
+            placeholder="••••••••"
+            autoComplete="new-password"
+            className="w-full pl-10 pr-11 py-3 rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/70 focus:border-transparent transition-all"
+            required
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((prev) => !prev)}
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
+            aria-label={showPassword ? "Hide password" : "Show password"}
+          >
+            {showPassword ? (
+              <EyeOff className="w-4 h-4" />
+            ) : (
+              <Eye className="w-4 h-4" />
+            )}
+          </button>
         </div>
-      )}
+      </div>
 
+      {/* Error message */}
       {error && (
-        <div className="rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 px-3.5 py-2.5 text-xs font-medium text-red-600 dark:text-red-300">
-          {error}
+        <div className="flex items-start gap-2.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200/80 dark:border-red-800/50 px-4 py-3">
+          <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+          <span className="text-xs font-medium text-red-700 dark:text-red-300 leading-relaxed">{error}</span>
         </div>
       )}
 
+      {/* Submit button */}
       <button
         type="submit"
         disabled={loading}
-        className="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-semibold py-2.5 px-4 rounded-xl shadow-sm shadow-indigo-500/25 transition-all cursor-pointer"
+        className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 disabled:opacity-60 text-white font-semibold py-3 px-4 rounded-2xl shadow-lg shadow-indigo-500/30 transition-all active:scale-[0.98] cursor-pointer mt-1"
       >
         {loading ? (
           <>

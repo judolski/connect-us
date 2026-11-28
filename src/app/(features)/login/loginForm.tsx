@@ -6,7 +6,7 @@ import api from "@/lib/axios";
 import { AuthData } from "@/types/authData";
 import Link from "next/link";
 import { useAuthStore } from "@/stores/authStore";
-import { Eye, EyeOff, Lock, User, ArrowRight } from "lucide-react";
+import { Eye, EyeOff, Lock, User, ArrowRight, AlertCircle } from "lucide-react";
 
 export default function LoginForm() {
   const router = useRouter();
@@ -53,6 +53,7 @@ export default function LoginForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 w-full">
+      {/* Username field */}
       <div className="space-y-1.5">
         <label
           htmlFor="username"
@@ -60,8 +61,8 @@ export default function LoginForm() {
         >
           Email or Phone
         </label>
-        <div className="relative">
-          <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <div className="relative group">
+          <User className="w-4 h-4 text-slate-400 group-focus-within:text-indigo-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none transition-colors" />
           <input
             id="username"
             type="text"
@@ -69,11 +70,13 @@ export default function LoginForm() {
             onChange={(e) => setUsername(e.target.value)}
             placeholder="you@example.com or 080..."
             required
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
+            autoComplete="username"
+            className="w-full pl-10 pr-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/70 focus:border-transparent transition-all"
           />
         </div>
       </div>
 
+      {/* Password field */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
           <label
@@ -83,14 +86,14 @@ export default function LoginForm() {
             Password
           </label>
           <Link
-            className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+            className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
             href="/forgot-password"
           >
             Forgot password?
           </Link>
         </div>
-        <div className="relative">
-          <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <div className="relative group">
+          <Lock className="w-4 h-4 text-slate-400 group-focus-within:text-indigo-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none transition-colors" />
           <input
             id="password"
             type={showPassword ? "text" : "password"}
@@ -98,12 +101,13 @@ export default function LoginForm() {
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
             required
-            className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
+            autoComplete="current-password"
+            className="w-full pl-10 pr-11 py-3 rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/70 focus:border-transparent transition-all"
           />
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
             aria-label={showPassword ? "Hide password" : "Show password"}
           >
             {showPassword ? (
@@ -115,16 +119,19 @@ export default function LoginForm() {
         </div>
       </div>
 
+      {/* Error message */}
       {error && (
-        <div className="rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 px-3.5 py-2.5 text-xs font-medium text-red-600 dark:text-red-300">
-          {error}
+        <div className="flex items-start gap-2.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200/80 dark:border-red-800/50 px-4 py-3">
+          <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+          <span className="text-xs font-medium text-red-700 dark:text-red-300 leading-relaxed">{error}</span>
         </div>
       )}
 
+      {/* Submit button */}
       <button
         disabled={loading}
         type="submit"
-        className="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-semibold py-2.5 px-4 rounded-xl shadow-sm shadow-indigo-500/25 transition-all cursor-pointer"
+        className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60 text-white font-semibold py-3 px-4 rounded-2xl shadow-lg shadow-indigo-500/30 transition-all active:scale-[0.98] cursor-pointer mt-2"
       >
         {loading ? (
           <>
