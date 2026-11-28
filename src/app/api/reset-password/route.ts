@@ -9,32 +9,33 @@ export async function POST(req: Request) {
   await connectToDatabase();
 
   try {
-    const { token, newPassword } = await req.json();
+    const { token, code, newPassword } = await req.json();
+    const verificationCode = (code || token || "").toString().trim();
 
-    if (!token || !newPassword) {
+    if (!verificationCode) {
       return NextResponse.json(
         ResponseBody(
           statusCodes.BAD_REQUEST,
           null,
-          "Token and new password are required"
+          "Reset code is required"
         ),
         { status: 400 }
       );
     }
 
-    if (newPassword.length < 6) {
+    if (!newPassword || newPassword.length < 6) {
       return NextResponse.json(
         ResponseBody(
           statusCodes.BAD_REQUEST,
           null,
-          "Password must be at least 6 characters"
+          "New password must be at least 6 characters"
         ),
         { status: 400 }
       );
     }
 
     const user = await User.findOne({
-      resetPasswordToken: token,
+      resetPasswordToken: verificationCode,
       resetPasswordExpires: { $gt: new Date() },
     });
 
@@ -43,7 +44,7 @@ export async function POST(req: Request) {
         ResponseBody(
           statusCodes.BAD_REQUEST,
           null,
-          "Reset token is invalid or has expired"
+          "Reset code is invalid or has expired (codes expire after 20 minutes)"
         ),
         { status: 400 }
       );

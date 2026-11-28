@@ -20,6 +20,11 @@ export function ChangePasswordModal({ isOpen, onClose }: ChangePasswordModalProp
 
   if (!isOpen) return null;
 
+  const isPasswordMatch =
+    confirmPassword.length > 0 && newPassword === confirmPassword;
+  const isPasswordMismatch =
+    confirmPassword.length > 0 && newPassword !== confirmPassword;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -143,9 +148,21 @@ export function ChangePasswordModal({ isOpen, onClose }: ChangePasswordModalProp
 
           {/* Confirm New Password */}
           <div className="space-y-1">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Confirm New Password
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Confirm New Password
+              </label>
+              {isPasswordMatch && (
+                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  Passwords match
+                </span>
+              )}
+              {isPasswordMismatch && (
+                <span className="text-[11px] font-semibold text-red-500">
+                  Does not match
+                </span>
+              )}
+            </div>
             <div className="relative group">
               <Lock className="w-4 h-4 text-slate-400 group-focus-within:text-indigo-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -154,7 +171,13 @@ export function ChangePasswordModal({ isOpen, onClose }: ChangePasswordModalProp
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter new password"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className={`w-full pl-10 pr-4 py-2.5 rounded-xl border bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none transition-all ${
+                  isPasswordMatch
+                    ? "border-emerald-500 focus:ring-2 focus:ring-emerald-500/50"
+                    : isPasswordMismatch
+                    ? "border-red-400 focus:ring-2 focus:ring-red-400/50"
+                    : "border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500"
+                }`}
               />
             </div>
           </div>

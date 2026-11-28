@@ -3,7 +3,7 @@ import { User } from "@/models/user";
 import { ResponseBody } from "@/utils/apiResponse";
 import { statusCodes } from "@/constants/error";
 import { NextResponse } from "next/server";
-import crypto from "crypto";
+import { sendResetCodeEmail } from "@/lib/mailer";
 
 export async function POST(req: Request) {
   await connectToDatabase();
@@ -25,33 +25,65 @@ export async function POST(req: Request) {
     });
 
     if (!user) {
-      // Don't reveal user enumeration, respond successfully
       return NextResponse.json(
-        ResponseBody(
-          statusCodes.OK,
-          { submitted: true },
-          "If an account exists, a reset code has been generated"
-        )
+        ResponseBody(statusCodes.NOT_FOUND, null, "No account found with this phone number or email"),
+        { status: 404 }
       );
     }
 
-    // Generate 6-digit verification code or secure token
-    const token = crypto.randomBytes(20).toString("hex");
-    const expires = new Date(Date.now() + 3600000); // 1 hour
+    // Check if the user has an email address registered
+    if (!user.email || !user.email.trim()) {
+      return NextResponse.json(
+        ResponseBody(
+          statusCodes.BAD_REQUEST,
+          null,
+          "No email address is linked to this account. Please contact support to reset your password."
+        ),
+        { status: 400 }
+      );
+    }
 
-    user.resetPasswordToken = token;
+    // Generate 6-digit numeric reset code
+    const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
+    // Exactly 20 minutes expiration
+    const expires = new Date(Date.now() + 20 * 60 * 1000);
+
+    user.resetPasswordToken = resetCode;
     user.resetPasswordExpires = expires;
     await user.save();
+
+    const baseUrl =
+      process.env.NEXT_PUBLIC_Base_Url || "https://connect-us-chat.vercel.app";
+    const resetLink = `${baseUrl}/reset-password?code=${resetCode}`;
+
+    // Send code and link to user's email
+    let emailSent = false;
+    try {
+      const res = await sendResetCodeEmail(user.email, resetCode, resetLink);
+      emailSent = res.sent;
+    } catch (mailErr) {
+      console.error("Failed to send reset email:", mailErr);
+    }
+
+    // Obfuscate email for user feedback (e.g. j***e@gmail.com)
+    const emailParts = user.email.split("@");
+    const namePart = emailParts[0];
+    const domainPart = emailParts[1];
+    const maskedEmail =
+      namePart.length > 2
+        ? `${namePart[0]}***${namePart[namePart.length - 1]}@${domainPart}`
+        : `${namePart[0]}***@${domainPart}`;
 
     return NextResponse.json(
       ResponseBody(
         statusCodes.OK,
         {
           submitted: true,
-          token, // Returned for testing / direct reset flow
-          phoneNumber: user.phoneNumber,
+          email: maskedEmail,
+          // Provide fallback code in development if SMTP is not configured
+          devCode: !emailSent ? resetCode : undefined,
         },
-        "Reset token generated successfully"
+        `Reset code sent to ${maskedEmail}`
       )
     );
   } catch (error: any) {

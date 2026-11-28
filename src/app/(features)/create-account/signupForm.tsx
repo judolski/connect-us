@@ -3,7 +3,7 @@
 import api from "@/lib/axios";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Phone, Lock, CheckCircle2, ArrowRight, Eye, EyeOff, AlertCircle } from "lucide-react";
+import { Phone, Lock, CheckCircle2, ArrowRight, Eye, EyeOff, AlertCircle, Check, X } from "lucide-react";
 import Link from "next/link";
 
 export default function UserForm() {
@@ -29,6 +29,13 @@ export default function UserForm() {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
+
+  const isPasswordMatch =
+    formData.confirmPassword.length > 0 &&
+    formData.password === formData.confirmPassword;
+  const isPasswordMismatch =
+    formData.confirmPassword.length > 0 &&
+    formData.password !== formData.confirmPassword;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -157,14 +164,28 @@ export default function UserForm() {
         </div>
       </div>
 
-      {/* Confirm Password */}
+      {/* Confirm Password with match/mismatch indicator */}
       <div className="space-y-1.5">
-        <label
-          htmlFor="confirmPassword"
-          className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
-        >
-          Confirm Password
-        </label>
+        <div className="flex items-center justify-between">
+          <label
+            htmlFor="confirmPassword"
+            className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+          >
+            Confirm Password
+          </label>
+          {isPasswordMatch && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+              <Check className="w-3.5 h-3.5" />
+              Passwords match
+            </span>
+          )}
+          {isPasswordMismatch && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-500">
+              <X className="w-3.5 h-3.5" />
+              Does not match
+            </span>
+          )}
+        </div>
         <div className="relative group">
           <Lock className="w-4 h-4 text-slate-400 group-focus-within:text-indigo-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none transition-colors" />
           <input
@@ -176,7 +197,13 @@ export default function UserForm() {
             onChange={handleChange}
             placeholder="Re-enter password"
             autoComplete="new-password"
-            className="w-full pl-10 pr-11 py-3 rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/70 focus:border-transparent transition-all"
+            className={`w-full pl-10 pr-11 py-3 rounded-2xl border bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none transition-all ${
+              isPasswordMatch
+                ? "border-emerald-500 focus:ring-2 focus:ring-emerald-500/50"
+                : isPasswordMismatch
+                ? "border-red-400 focus:ring-2 focus:ring-red-400/50"
+                : "border-slate-200 dark:border-slate-700/70 focus:ring-2 focus:ring-indigo-500/70"
+            }`}
           />
           <button
             type="button"
