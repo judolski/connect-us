@@ -25,6 +25,10 @@ interface ChatListProps {
 const ChatList = ({ chatLists }: ChatListProps) => {
   const router = useRouter();
   const currentUserId = useAuthStore((s) => s.authDataValue?.id);
+  const totalUnread = chatLists.reduce(
+    (sum, chat) => sum + (chat.unreadCount || 0),
+    0
+  );
 
   const [phone, setPhone] = useState<string>("");
   const [isSearching, setIsSearching] = useState<boolean>(false);
@@ -63,11 +67,18 @@ const ChatList = ({ chatLists }: ChatListProps) => {
   return (
     <div className="flex flex-col flex-1 min-h-0 bg-white dark:bg-slate-900">
       {/* Header */}
-      <header className="shrink-0 px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
+      <header className="shrink-0 px-4 sm:px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Chats
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Chats
+            </h1>
+            {totalUnread > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-xs font-bold shadow-xs">
+                {totalUnread > 99 ? "99+" : totalUnread} unread
+              </span>
+            )}
+          </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {chatLists.length}{" "}
             {chatLists.length === 1 ? "conversation" : "conversations"}
@@ -200,11 +211,15 @@ const ChatList = ({ chatLists }: ChatListProps) => {
                 !!currentUserId &&
                 String(chat.lastMessage?.senderId) === String(currentUserId);
 
+              const hasUnread = (chat.unreadCount || 0) > 0;
+
               return (
                 <li
                   key={chat.id}
                   onClick={() => openChat(chat.participant)}
-                  className="px-4 sm:px-6 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer flex items-center justify-between gap-3 transition-colors"
+                  className={`px-4 sm:px-6 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer flex items-center justify-between gap-3 transition-colors ${
+                    hasUnread ? "bg-indigo-50/40 dark:bg-indigo-950/20" : ""
+                  }`}
                 >
                   <div className="flex items-center gap-3.5 min-w-0 flex-1">
                     <div className="w-12 h-12 shrink-0 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center font-bold text-base shadow-sm">
@@ -217,7 +232,13 @@ const ChatList = ({ chatLists }: ChatListProps) => {
                           {chat.participant.lastName}
                         </span>
                         {chat.lastMessage?.createdAt && (
-                          <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
+                          <span
+                            className={`text-[11px] shrink-0 ${
+                              hasUnread
+                                ? "text-indigo-600 dark:text-indigo-400 font-semibold"
+                                : "text-slate-400 dark:text-slate-500"
+                            }`}
+                          >
                             {formatDateTime2(chat.lastMessage.createdAt)}
                           </span>
                         )}
@@ -236,13 +257,22 @@ const ChatList = ({ chatLists }: ChatListProps) => {
                                 aria-label="Delivered"
                               />
                             ))}
-                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                          <p
+                            className={`text-xs truncate ${
+                              hasUnread
+                                ? "font-semibold text-slate-900 dark:text-slate-100"
+                                : "text-slate-500 dark:text-slate-400"
+                            }`}
+                          >
                             {previewText}
                           </p>
                         </div>
-                        {chat.unreadCount > 0 && (
-                          <span className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center">
-                            {chat.unreadCount}
+                        {hasUnread && (
+                          <span
+                            aria-label={`${chat.unreadCount} unread messages`}
+                            className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center shadow-xs"
+                          >
+                            {chat.unreadCount > 99 ? "99+" : chat.unreadCount}
                           </span>
                         )}
                       </div>

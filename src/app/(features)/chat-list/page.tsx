@@ -45,16 +45,18 @@ const ChatPage = () => {
           (chat) => chat.participant.id === data.participant.id
         );
         if (existingChat) {
-          return prev.map((chat) =>
-            data.participant.id === chat.participant.id
-              ? {
-                  ...data,
-                  unreadCount: chat.unreadCount + 1,
-                }
-              : chat
-          );
+          const updated = {
+            ...data,
+            unreadCount: (existingChat.unreadCount || 0) + 1,
+          };
+          return [
+            updated,
+            ...prev.filter(
+              (chat) => chat.participant.id !== data.participant.id
+            ),
+          ];
         }
-        return [...prev, data];
+        return [data, ...prev];
       });
     });
 

@@ -35,14 +35,26 @@ export async function GET(req: Request) {
           userA.id.toString() == id.toString() ? userB : userA;
 
         const unreadCount = await Message.countDocuments({
-          senderId: participant.id,
+          senderId: participant._id,
           receiverId: id,
           isRead: false,
+          isDeleted: { $ne: true },
         });
 
         return { id: chat.id, participant, lastMessage, unreadCount };
       })
     );
+
+    formattedChatList.sort((a, b) => {
+      const timeA = a.lastMessage?.createdAt
+        ? new Date(a.lastMessage.createdAt).getTime()
+        : 0;
+      const timeB = b.lastMessage?.createdAt
+        ? new Date(b.lastMessage.createdAt).getTime()
+        : 0;
+      return timeB - timeA;
+    });
+
     return NextResponse.json(ResponseBody(statusCodes.OK, formattedChatList));
   } catch (error) {
     console.log(error);
