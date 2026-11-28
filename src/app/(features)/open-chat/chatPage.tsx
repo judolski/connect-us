@@ -513,25 +513,6 @@ export default function ChatPage() {
           >
             <Video className="w-4 h-4" />
           </button>
-          <ThemeToggle size="sm" />
-          <button
-            type="button"
-            onClick={() => setShowWallpaperModal(true)}
-            className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
-            aria-label="Change chat wallpaper"
-            title="Chat wallpaper"
-          >
-            <Sparkles className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowContactInfo(true)}
-            className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
-            aria-label="Contact info"
-            title="Contact info"
-          >
-            <Info className="w-4 h-4" />
-          </button>
           <button
             type="button"
             onClick={() => {
@@ -546,24 +527,12 @@ export default function ChatPage() {
           </button>
           <button
             type="button"
-            onClick={() => {
-              if (isReceiverBlocked && receiverId) {
-                unblockUser(receiverId).then(() =>
-                  toast.success(`${receiverName} unblocked`)
-                );
-              } else {
-                setShowBlockDialog(true);
-              }
-            }}
-            className={`p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer ${
-              isReceiverBlocked
-                ? "text-red-500"
-                : "text-slate-600 dark:text-slate-300"
-            }`}
-            aria-label={isReceiverBlocked ? "Unblock user" : "Block user"}
-            title={isReceiverBlocked ? "Unblock user" : "Block user"}
+            onClick={() => setShowContactInfo(true)}
+            className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+            aria-label="Contact info"
+            title="Contact info"
           >
-            <Ban className="w-4 h-4" />
+            <Info className="w-4 h-4" />
           </button>
         </div>
       </header>
