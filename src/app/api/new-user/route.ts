@@ -7,8 +7,35 @@ import { Role } from "@/models/role";
 import { ResponseBody } from "@/utils/apiResponse";
 import { encryptPassword } from "@/utils/auth";
 
+let emailIndexFixed = false;
+
+async function ensurePartialEmailIndex() {
+  if (emailIndexFixed) return;
+  try {
+    const indexes = await User.collection.indexes();
+    const oldEmailIdx = indexes.find(
+      (idx: any) =>
+        idx.name === "email_1" && !idx.partialFilterExpression
+    );
+    if (oldEmailIdx) {
+      await User.collection.dropIndex("email_1");
+    }
+    await User.collection.createIndex(
+      { email: 1 },
+      {
+        unique: true,
+        partialFilterExpression: { email: { $type: "string" } },
+      }
+    );
+    emailIndexFixed = true;
+  } catch {
+    // Non-fatal if index already matches
+  }
+}
+
 export async function POST(req: Request) {
   await connectToDatabase();
+  await ensurePartialEmailIndex();
 
   const session = await mongoose.startSession();
   session.startTransaction();
@@ -72,9 +99,10 @@ export async function POST(req: Request) {
       role = await Role.create({ name: "User" });
     }
 
+    const trimmedEmail = email?.trim();
     const response = new User({
       phoneNumber,
-      email: email?.trim() ? email.trim() : null,
+      ...(trimmedEmail ? { email: trimmedEmail } : {}),
       firstName: body.firstName?.trim() || "",
       lastName: body.lastName?.trim() || "",
       password: passwordHarsh,
@@ -96,6 +124,7 @@ export async function POST(req: Request) {
     await session.commitTransaction();
     return NextResponse.json(ResponseBody(statusCodes.OK, response));
   } catch (err) {
+    await session.abortTransaction().catch(() => {});
     return NextResponse.json(
       ResponseBody(
         statusCodes.INTERNAL_SERVER_ERROR,

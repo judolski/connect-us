@@ -6,7 +6,7 @@ const UserSchema = new mongoose.Schema(
     firstName: { type: String, default: "", required: false },
     lastName: { type: String, default: "", required: false },
     phoneNumber: { type: String, unique: true, required: true },
-    email: { type: String, default: null, unique: true, sparse: true, required: false },
+    email: { type: String, required: false },
     password: { type: String, default: null, required: false },
     resetPasswordToken: { type: String, default: null },
     resetPasswordExpires: { type: Date, default: null },
@@ -37,7 +37,13 @@ const UserSchema = new mongoose.Schema(
   { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } }
 );
 
-// UserSchema.index({ email: 1 });
+UserSchema.index(
+  { email: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { email: { $type: "string" } },
+  }
+);
 // UserSchema.index({ phoneNumber: 1 });
 UserSchema.index({ roleId: 1 });
 UserSchema.index({ status: 1, isDeleted: 1 });
