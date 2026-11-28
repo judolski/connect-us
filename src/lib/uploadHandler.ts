@@ -129,10 +129,11 @@ export const handleFileUpload = async (
 ): Promise<UploadResult> => {
   const { maxSize = 10 * 1024 * 1024, onProgress } = options; // 10MB default
 
-  // Validate file
-  const validation = validateFile(file, { maxSize });
-  if (!validation.valid) {
-    throw new Error(validation.error);
+  // Validate size only (allow any file type for generic uploads)
+  if (file.size > maxSize) {
+    throw new Error(
+      `File too large. Maximum: ${(maxSize / 1024 / 1024).toFixed(2)}MB`
+    );
   }
 
   try {

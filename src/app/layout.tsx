@@ -33,22 +33,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="antialiased">
+      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <ThemeProvider>
-          <div className="relative w-full min-h-screen bg-gradient-to-br from-indigo-100 via-blue-50 to-white dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
-            {/* Fixed background image */}
-            <div
-              className="fixed inset-0 bg-[url('/images/connect-us-logo.png')] bg-repeat opacity-4 z-0"
-              aria-hidden="true"></div>
-
+          <div className="relative w-full min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50/70 to-sky-50 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950/40 flex justify-center sm:items-center sm:p-4">
             <InstallPrompt />
 
-            <div className="w-full relative z-10">
-              <div className="flex items-start justify-center overflow-y-auto">
-                <div className="relative bg-white dark:bg-slate-900 z-10 sm:max-w-lg sm:mt-4 w-full">
-                  <ClientLayout>{children}</ClientLayout>
-                </div>
-              </div>
+            <div className="relative w-full sm:max-w-lg min-h-screen sm:min-h-0 sm:h-[90vh] bg-white dark:bg-slate-900 sm:rounded-3xl sm:shadow-2xl sm:border sm:border-slate-200/80 dark:sm:border-slate-800 overflow-hidden flex flex-col">
+              <ClientLayout>{children}</ClientLayout>
             </div>
           </div>
           <ToastProvider />

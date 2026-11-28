@@ -1,12 +1,20 @@
 import { AuthData } from "./authData";
 import { IUser } from "./user";
 
+export type Attachment = {
+  url: string;
+  type: string;
+  name: string;
+  size: number;
+};
+
 export type Message = {
   _id: string;
   id: string;
   receiverId: AuthData;
   senderId: AuthData;
   message: string;
+  attachments?: Attachment[];
   isRead: boolean;
   createdAt: string;
   updatedAt: string;

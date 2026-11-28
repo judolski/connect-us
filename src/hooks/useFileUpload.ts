@@ -15,6 +15,7 @@ import {
 import { useErrorHandler } from "./useErrorHandler";
 import { logger } from "@/lib/logger";
 import { toast } from "sonner";
+import api from "@/lib/axios";
 
 export interface UseFileUploadOptions extends UploadOptions {
   onSuccess?: (result: UploadResult | UploadResult[]) => void;
@@ -66,27 +67,46 @@ export const useFileUpload = (options: UseFileUploadOptions = {}) => {
         const result = await handler(file, {
           ...options,
           onProgress: (progress) => {
-            setState((prev) => ({ ...prev, progress }));
+            setState((prev) => ({ ...prev, progress: Math.round(progress * 0.6) }));
             options.onProgress?.(progress);
           },
         });
 
+        // POST the base64 data to the server and get back a persistent URL
+        setState((prev) => ({ ...prev, progress: 65 }));
+        const apiRes = await api.post<{
+          url: string;
+          name: string;
+          type: string;
+          size: number;
+        }>("/api/upload", {
+          base64: result.base64,
+          name: file.name,
+          type: file.type,
+        });
+        setState((prev) => ({ ...prev, progress: 95 }));
+
+        const finalResult: UploadResult = {
+          ...result,
+          url: apiRes.data.url,
+        };
+
         setState((prev) => ({
           ...prev,
           isLoading: false,
-          result,
+          result: finalResult,
           progress: 100,
         }));
 
-        options.onSuccess?.(result);
+        options.onSuccess?.(finalResult);
 
         if (options.showToast !== false) {
           toast.success(`File uploaded successfully: ${file.name}`);
         }
 
-        logger.debug("File uploaded", { name: file.name, size: result.size });
+        logger.debug("File uploaded", { name: file.name, size: finalResult.size });
 
-        return result;
+        return finalResult;
       } catch (error) {
         const err = error as Error;
         setState((prev) => ({

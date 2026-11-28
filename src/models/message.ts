@@ -13,7 +13,7 @@ const MessageSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
-    message: { type: String, required: true },
+    message: { type: String, default: "" },
     attachments: [
       {
         url: { type: String, required: true },

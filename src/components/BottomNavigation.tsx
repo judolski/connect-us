@@ -1,59 +1,53 @@
 "use client";
 
-import React, { use, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { MessageSquare, User } from "lucide-react";
+import clsx from "clsx";
 
 const menus = [
-  { label: "Chats", icon: "🏠", url: "/chat-list" },
-  { label: "Search", icon: "🔍", url: "#" },
-  { label: "Add", icon: "➕", url: "#" },
-  { label: "Notifications", icon: "🔔", url: "#" },
-  { label: "Profile", icon: "👤", url: "/profile" },
+  { label: "Chats", icon: MessageSquare, url: "/chat-list" },
+  { label: "Profile", icon: User, url: "/profile" },
 ];
 
 const BottomNavigation: React.FC = () => {
   const pathname = usePathname();
   const router = useRouter();
-  const [active, setActive] = useState(0);
-  const [isClient, setIsClent] = useState(false);
+  const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
-    setIsClent(true);
+    setIsClient(true);
   }, []);
 
-  useEffect(() => {
-    const index = menus.findIndex((menu) => pathname.startsWith(menu.url));
-    if (index !== -1) setActive(index);
-  }, [pathname]);
-
-  const handleNavigation = (idx: number, url: string) => {
-    if (url === "#") {
-      const index = menus.findIndex((menu) => pathname.startsWith(menu.url));
-      if (index !== -1) setActive(index);
-      return;
-    }
-    setActive(idx);
-    router.push(url); // Navigate without refreshing
-  };
+  if (!isClient) return null;
 
   return (
-    isClient && (
-      <nav className="fixed bottom-0 pb-2 left-1/2 transform -translate-x-1/2 w-full sm:max-w-lg bg-white border-t border-gray-200 flex justify-around items-center z-50 shadow-[0_-2px_12px_rgba(0,0,0,0.04)]">
-        {menus.map((menu, idx) => (
+    <nav
+      aria-label="Primary navigation"
+      className="shrink-0 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 px-6 py-2 flex justify-around items-center z-40"
+    >
+      {menus.map((menu) => {
+        const Icon = menu.icon;
+        const isActive = pathname.startsWith(menu.url);
+
+        return (
           <button
             key={menu.label}
-            className={`flex flex-col items-center justify-center flex-1 py-2 rounded-none font-medium transition-all ${
-              active === idx
-                ? "text-blue-600 bg-indigo-100 shadow-md"
-                : "text-slate-500 bg-transparent"
-            }`}
-            onClick={() => handleNavigation(idx, menu.url)}>
-            <span className="text-2xl block">{menu.icon}</span>
-            <span className="text-xs">{menu.label}</span>
+            type="button"
+            onClick={() => router.push(menu.url)}
+            className={clsx(
+              "flex items-center gap-2 px-5 py-2 rounded-full text-sm font-semibold transition-all duration-200 cursor-pointer",
+              isActive
+                ? "bg-indigo-600 text-white shadow-sm shadow-indigo-500/30"
+                : "text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100"
+            )}
+          >
+            <Icon className="w-4 h-4" />
+            <span>{menu.label}</span>
           </button>
-        ))}
-      </nav>
-    )
+        );
+      })}
+    </nav>
   );
 };
 

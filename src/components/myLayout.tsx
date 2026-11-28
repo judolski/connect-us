@@ -32,10 +32,15 @@ export default function ClientLayout({
     }
   }, [isLoggedIn, pathname, router]);
 
+  const showBottomNav =
+    isLoggedIn() && !pathname.startsWith("/open-chat") && !publicRoutes.includes(pathname);
+
   return (
     <ErrorBoundary>
-      {children}
-      {isLoggedIn() && <BottomNavigation />}
+      <div className="flex-1 flex flex-col min-h-0 h-full overflow-hidden">
+        {children}
+      </div>
+      {showBottomNav && <BottomNavigation />}
     </ErrorBoundary>
   );
 }

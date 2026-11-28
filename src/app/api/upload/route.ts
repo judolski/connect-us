@@ -1,23 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
-import { mkdir, writeFile, unlink } from "fs/promises";
-import path from "path";
+import { connectToDatabase } from "@/lib/db";
+import { UploadedFile } from "@/models/uploadedFile";
 import { logger } from "@/lib/logger";
 import { ErrorCodes } from "@/lib/errorHandler";
 
 /**
  * POST /api/upload
- * Handle file uploads
+ * Handle file uploads (stored in MongoDB so it works on both localhost and Vercel)
  * Body: { base64: string, name: string, type: string }
- * Returns: { url: string, name: string, type: string, size: number }
  */
 export async function POST(request: NextRequest) {
   try {
+    await connectToDatabase();
     const body = await request.json();
     const { base64, name, type } = body;
 
-    // Validate input
     if (!base64 || !name || !type) {
-      logger.warn("Upload validation failed", { missing: { base64, name, type } });
+      logger.warn("Upload validation failed", {
+        missing: { base64: !base64, name: !name, type: !type },
+      });
       return NextResponse.json(
         {
           error: "File validation failed",
@@ -27,16 +28,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Parse base64
     const buffer = Buffer.from(base64.split(",")[1] || base64, "base64");
 
-    // Validate file size (10MB limit)
+    // 10MB limit (MongoDB BSON doc limit is 16MB)
     const maxSize = 10 * 1024 * 1024;
     if (buffer.length > maxSize) {
-      logger.warn("Upload file too large", {
-        size: buffer.length,
-        maxSize,
-      });
       return NextResponse.json(
         {
           error: `File too large. Maximum: ${(maxSize / 1024 / 1024).toFixed(2)}MB`,
@@ -46,35 +42,29 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Generate unique filename
-    const timestamp = Date.now();
-    const random = Math.random().toString(36).substring(2, 15);
-    const rawExt = (name.split(".").pop() || "bin").replace(/[^a-zA-Z0-9]/g, "");
-    const extension = rawExt || "bin";
-    const filename = `upload_${timestamp}_${random}.${extension}`;
+    const savedFile = await UploadedFile.create({
+      name,
+      type,
+      size: buffer.length,
+      data: buffer,
+    });
 
-    // Persist file in public/uploads
-    const uploadsDir = path.join(process.cwd(), "public", "uploads");
-    await mkdir(uploadsDir, { recursive: true });
-    await writeFile(path.join(uploadsDir, filename), buffer);
-
-    const uploadedUrl = `/uploads/${filename}`;
+    const uploadedUrl = `/api/upload/${savedFile._id.toString()}`;
 
     logger.debug("File upload successful", {
-      filename,
+      id: savedFile._id,
       size: buffer.length,
       type,
       url: uploadedUrl,
     });
 
-    // Return success response
     return NextResponse.json(
       {
         url: uploadedUrl,
         name,
         type,
         size: buffer.length,
-        filename,
+        filename: savedFile._id.toString(),
       },
       { status: 200 }
     );
@@ -102,15 +92,15 @@ export async function POST(request: NextRequest) {
 }
 
 /**
- * DELETE /api/upload
- * Delete uploaded file
- * Query: ?filename=...
+ * DELETE /api/upload?filename=<id>
+ * Delete uploaded file by ID
  */
 export async function DELETE(request: NextRequest) {
   try {
-    const filename = request.nextUrl.searchParams.get("filename");
+    await connectToDatabase();
+    const id = request.nextUrl.searchParams.get("filename");
 
-    if (!filename) {
+    if (!id) {
       return NextResponse.json(
         {
           error: "Filename required",
@@ -120,39 +110,12 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    // Validate filename format (prevent directory traversal)
-    if (
-      filename.includes("..") ||
-      filename.includes("/") ||
-      filename.includes("\\")
-    ) {
-      return NextResponse.json(
-        {
-          error: "Invalid filename",
-          code: ErrorCodes.VALIDATION_FAILED,
-        },
-        { status: 400 }
-      );
-    }
+    await UploadedFile.findByIdAndDelete(id);
+    logger.debug("File deleted", { id });
 
-    const filePath = path.join(process.cwd(), "public", "uploads", filename);
-    try {
-      await unlink(filePath);
-    } catch (unlinkErr: unknown) {
-      if ((unlinkErr as NodeJS.ErrnoException)?.code !== "ENOENT") {
-        throw unlinkErr;
-      }
-    }
-
-    logger.debug("File deleted", { filename });
-
-    return NextResponse.json(
-      { success: true, filename },
-      { status: 200 }
-    );
+    return NextResponse.json({ success: true, filename: id }, { status: 200 });
   } catch (error) {
     logger.error("Delete upload error", error as Error);
-
     return NextResponse.json(
       {
         error: "Server error. Please try again later.",
