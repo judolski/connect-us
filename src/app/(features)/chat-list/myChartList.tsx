@@ -20,9 +20,10 @@ import {
 
 interface ChatListProps {
   chatLists: IChatList[];
+  onChatOpen?: (participantId: string) => void;
 }
 
-const ChatList = ({ chatLists }: ChatListProps) => {
+const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
   const router = useRouter();
   const currentUserId = useAuthStore((s) => s.authDataValue?.id);
   const totalUnread = chatLists.reduce(
@@ -36,6 +37,8 @@ const ChatList = ({ chatLists }: ChatListProps) => {
   const [user, setUser] = useState<IUser[] | null>(null);
 
   const openChat = (targetUser: IUser) => {
+    // Optimistically clear the unread badge for this chat before navigating
+    onChatOpen?.(String(targetUser.id));
     localStorage.setItem("receiverData", JSON.stringify(targetUser));
     router.push("/open-chat");
   };

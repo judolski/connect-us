@@ -71,6 +71,17 @@ const ChatPage = () => {
       });
     });
 
+    // When THIS user reads messages from a sender, clear that chat's unread badge
+    channel.bind("chat-read", (data: { senderId: string }) => {
+      setChatLists((prev) =>
+        prev.map((chat) =>
+          String(chat.participant.id) === String(data.senderId)
+            ? { ...chat, unreadCount: 0 }
+            : chat
+        )
+      );
+    });
+
     channel.bind("message-read", (messageIds: string[]) => {
       setChatLists((prev) =>
         prev.map((chat) =>
@@ -145,7 +156,15 @@ const ChatPage = () => {
     }
   };
 
-  return loading ? <Loader type="chat-list" /> : <ChatList chatLists={chatLists} />;
+  return loading ? <Loader type="chat-list" /> : <ChatList chatLists={chatLists} onChatOpen={(participantId) => {
+    setChatLists((prev) =>
+      prev.map((chat) =>
+        String(chat.participant.id) === String(participantId)
+          ? { ...chat, unreadCount: 0 }
+          : chat
+      )
+    );
+  }} />;
 };
 
 export default ChatPage;
