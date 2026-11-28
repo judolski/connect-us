@@ -9,6 +9,7 @@ import { extractUserInfoFromToken } from "@/utils/auth";
 import mongoose from "mongoose";
 import { NextResponse } from "next/server";
 import Pusher from "pusher";
+import { sendPushToUser } from "@/lib/webPush";
 
 // Initialize Pusher with your credentials
 const pusher = new Pusher({
@@ -147,6 +148,21 @@ export async function POST(req: Request) {
 
     const chatListChannelName = `private-chat-${receiverId.toString()}`;
     await pusher.trigger(chatListChannelName, "chat-list", formattedChat);
+
+    // Send Web Push notification so minimized/closed iOS & Android PWAs receive it
+    const senderName =
+      [senderObj?.firstName, senderObj?.lastName].filter(Boolean).join(" ") ||
+      "New Message";
+    const pushBody =
+      populatedMsg.message?.trim() ||
+      (populatedMsg.attachments?.length ? "Sent an attachment" : "New message");
+
+    await sendPushToUser(receiverId.toString(), {
+      title: senderName,
+      body: pushBody,
+      url: "/chat-list",
+      tag: `connectus-msg-${senderId.toString()}`,
+    });
 
     return NextResponse.json(ResponseBody(statusCodes.OK, populatedMsg));
   } catch (error: any) {

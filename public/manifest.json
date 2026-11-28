@@ -1,20 +1,25 @@
 {
   "name": "ConnectUs",
-  "short_name": "PWA",
-  "start_url": "/",
+  "short_name": "ConnectUs",
+  "description": "Real-time messaging, voice and video calls",
+  "start_url": "/chat-list",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#ffffff",
-  "theme_color": "#317EFB",
+  "theme_color": "#4f46e5",
+  "categories": ["social", "communication"],
   "icons": [
     {
       "src": "/images/connect-us-logo.png",
       "type": "image/png",
-      "sizes": "100x100"
+      "sizes": "192x192",
+      "purpose": "any maskable"
     },
     {
       "src": "/images/connect-us-logo.png",
       "type": "image/png",
-      "sizes": "100x100"
+      "sizes": "512x512",
+      "purpose": "any maskable"
     }
   ]
 }

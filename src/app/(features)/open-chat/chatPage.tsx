@@ -177,12 +177,13 @@ export default function ChatPage() {
       [receiver.firstName, receiver.lastName].filter(Boolean).join(" ") ||
         receiver.firstName
     );
-    if (
-      receiver.status === "online" ||
-      receiver.status === "away" ||
-      receiver.status === "offline"
-    ) {
-      setReceiverStatus(receiver.status);
+    const normalizeStatus = (s?: string): "online" | "away" | "offline" => {
+      if (s === "online" || s === "away" || s === "offline") return s;
+      return "offline";
+    };
+
+    if (receiver.status) {
+      setReceiverStatus(normalizeStatus(receiver.status));
     }
     if (receiver.lastSeen) {
       setReceiverLastSeen(receiver.lastSeen);

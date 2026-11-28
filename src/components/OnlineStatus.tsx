@@ -9,7 +9,7 @@ import React from "react";
 import { formatDistanceToNow } from "date-fns";
 import clsx from "clsx";
 
-type UserStatus = "online" | "away" | "offline";
+type UserStatus = "online" | "away" | "offline" | string;
 
 interface OnlineStatusProps {
   status: UserStatus;
@@ -18,11 +18,13 @@ interface OnlineStatusProps {
   size?: "sm" | "md";
 }
 
-const statusConfig = {
+const statusConfig: Record<string, { color: string; label: string }> = {
   online: { color: "bg-emerald-500", label: "Online" },
   away: { color: "bg-amber-500", label: "Away" },
   offline: { color: "bg-slate-400", label: "Offline" },
 };
+
+const DEFAULT_CONFIG = { color: "bg-slate-400", label: "Offline" };
 
 export const OnlineStatus: React.FC<OnlineStatusProps> = ({
   status,
@@ -30,7 +32,7 @@ export const OnlineStatus: React.FC<OnlineStatusProps> = ({
   showLabel = true,
   size = "md",
 }) => {
-  const config = statusConfig[status];
+  const config = statusConfig[status] ?? DEFAULT_CONFIG;
 
   const sizeClasses = {
     sm: "w-2 h-2",
@@ -74,7 +76,7 @@ export const OnlineStatusBadge: React.FC<OnlineStatusBadgeProps> = ({
   lastSeen,
   compact = false,
 }) => {
-  const config = statusConfig[status];
+  const config = statusConfig[status] ?? DEFAULT_CONFIG;
 
   const getStatusText = () => {
     if (status === "online") return "Online now";

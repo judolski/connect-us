@@ -5,6 +5,7 @@ import { UserBlocking } from "@/models/userBlocking";
 import { extractUserInfoFromToken } from "@/utils/auth";
 import { ResponseBody } from "@/utils/apiResponse";
 import { statusCodes } from "@/constants/error";
+import { sendPushToUser } from "@/lib/webPush";
 
 const pusher = new Pusher({
   appId: process.env.PUSHER_APP_ID!,
@@ -70,6 +71,22 @@ export async function POST(req: NextRequest) {
       payload: payload ?? null,
       callerInfo: callerInfo ?? null,
     });
+
+    if (type === "call-offer") {
+      const callerName =
+        [callerInfo?.firstName, callerInfo?.lastName]
+          .filter(Boolean)
+          .join(" ") || "Someone";
+      await sendPushToUser(String(targetUserId), {
+        title: callerName,
+        body:
+          callType === "video"
+            ? "Incoming video call..."
+            : "Incoming voice call...",
+        url: "/chat-list",
+        tag: "connectus-incoming-call",
+      });
+    }
 
     return NextResponse.json(ResponseBody(statusCodes.OK, { sent: true }));
   } catch (error) {
