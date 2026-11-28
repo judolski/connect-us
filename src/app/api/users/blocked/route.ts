@@ -7,33 +7,42 @@ import { NextRequest, NextResponse } from "next/server";
 import { UserBlocking } from "@/models/userBlocking";
 import { connectToDatabase } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { extractUserInfoFromToken } from "@/utils/auth";
+import mongoose from "mongoose";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
     await connectToDatabase();
 
-    const userInfo = request.cookies.get("user-info")?.value;
-    if (!userInfo) {
+    const userInfo = await extractUserInfoFromToken(request);
+    const userId = userInfo?.id;
+    if (!userId) {
       return NextResponse.json(
         { success: false, error: "Unauthorized" },
         { status: 401 }
       );
     }
 
-    const { id: userId } = JSON.parse(userInfo);
+    const userObjectId = new mongoose.Types.ObjectId(userId.toString());
     const limit = Math.min(parseInt(request.nextUrl.searchParams.get("limit") || "50"), 100);
     const skip = Math.max(parseInt(request.nextUrl.searchParams.get("skip") || "0"), 0);
 
     // Get blocked users with pagination
-    const blockedUsers = await UserBlocking.find({ userId })
-      .populate("blockedUserId", "firstName lastName phoneNumber email status")
+    const blockedUsers = await UserBlocking.find({
+      $or: [{ userId: userObjectId }, { userId }],
+    })
+      .populate("blockedUserId", "firstName lastName phoneNumber email status profileImage")
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit)
       .lean();
 
     // Get total count
-    const total = await UserBlocking.countDocuments({ userId });
+    const total = await UserBlocking.countDocuments({
+      $or: [{ userId: userObjectId }, { userId }],
+    });
 
     logger.debug("Blocked users fetched", { userId, count: blockedUsers.length });
 

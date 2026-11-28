@@ -3,6 +3,7 @@ import { connectToDatabase } from "@/lib/db";
 import { ChatList } from "@/models/chatList";
 import { Message } from "@/models/message";
 import { User } from "@/models/user";
+import { UserBlocking } from "@/models/userBlocking";
 import { ResponseBody } from "@/utils/apiResponse";
 import { extractUserInfoFromToken } from "@/utils/auth";
 import mongoose from "mongoose";
@@ -54,6 +55,28 @@ export async function POST(req: Request) {
     });
 
     const { senderId, receiverId, socketId } = body;
+
+    const senderObjId = new mongoose.Types.ObjectId(senderId.toString());
+    const receiverObjId = new mongoose.Types.ObjectId(receiverId.toString());
+
+    // Check if either user has blocked the other
+    const isBlocked = await UserBlocking.findOne({
+      $or: [
+        { userId: senderObjId, blockedUserId: receiverObjId },
+        { userId: receiverObjId, blockedUserId: senderObjId },
+      ],
+    });
+
+    if (isBlocked) {
+      return NextResponse.json(
+        ResponseBody(
+          statusCodes.FORBIDDEN,
+          null,
+          "Cannot send message: this user is blocked"
+        ),
+        { status: 403 }
+      );
+    }
 
     const sortedIds = [senderId, receiverId].sort(); // sorts alphabetically
     const channelName = `private-chat-${sortedIds[0]}-${sortedIds[1]}`;

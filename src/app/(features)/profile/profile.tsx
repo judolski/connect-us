@@ -13,6 +13,8 @@ import {
   Camera,
   Trash2,
   ShieldCheck,
+  Ban,
+  ChevronRight,
 } from "lucide-react";
 import api from "@/lib/axios";
 import { IUser } from "@/types/user";
@@ -22,6 +24,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { toast } from "@/components/ui/Toast";
 import { useFileUpload } from "@/hooks/useFileUpload";
 import { ImageLightbox } from "@/components/ImageLightbox";
+import { BlockedUsersModal } from "@/components/BlockedUsersModal";
 
 function getInitials(firstName: string, lastName: string) {
   return (
@@ -53,6 +56,7 @@ const UserProfile = () => {
   });
   const [draft, setDraft] = useState<IUser>(profile);
   const [showImageModal, setShowImageModal] = useState(false);
+  const [showBlockedModal, setShowBlockedModal] = useState(false);
 
   const { uploadImage, isLoading: isUploadingAvatar } = useFileUpload({
     showToast: false,
@@ -426,6 +430,33 @@ const UserProfile = () => {
           </div>
         </div>
 
+        {/* Privacy & Safety Card */}
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-3">
+            Privacy & Safety
+          </h3>
+          <button
+            type="button"
+            onClick={() => setShowBlockedModal(true)}
+            className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 transition-colors cursor-pointer group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+                <Ban className="w-4 h-4" />
+              </div>
+              <div className="text-left">
+                <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Blocked Contacts
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  View and manage contacts you have blocked
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+          </button>
+        </div>
+
         {/* Sign Out */}
         <button
           type="button"
@@ -444,6 +475,12 @@ const UserProfile = () => {
         imageUrl={profile.profileImage}
         title={`${profileName.firstName} ${profileName.lastName}`}
         subtitle={profile.email}
+      />
+
+      {/* Blocked Users Manager Modal */}
+      <BlockedUsersModal
+        isOpen={showBlockedModal}
+        onClose={() => setShowBlockedModal(false)}
       />
     </div>
   );

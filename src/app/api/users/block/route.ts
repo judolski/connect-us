@@ -8,20 +8,22 @@ import { UserBlocking } from "@/models/userBlocking";
 import { User } from "@/models/user";
 import { connectToDatabase } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { extractUserInfoFromToken } from "@/utils/auth";
+import mongoose from "mongoose";
 
 export async function POST(request: NextRequest) {
   try {
     await connectToDatabase();
 
-    const userInfo = request.cookies.get("user-info")?.value;
-    if (!userInfo) {
+    const userInfo = await extractUserInfoFromToken(request);
+    const userId = userInfo?.id;
+    if (!userId) {
       return NextResponse.json(
         { success: false, error: "Unauthorized" },
         { status: 401 }
       );
     }
 
-    const { id: userId } = JSON.parse(userInfo);
     const { blockedUserId, reason = "other" } = await request.json();
 
     if (!blockedUserId) {
@@ -31,7 +33,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (userId === blockedUserId) {
+    if (String(userId) === String(blockedUserId)) {
       return NextResponse.json(
         { success: false, error: "Cannot block yourself" },
         { status: 400 }
@@ -47,19 +49,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const userObjectId = new mongoose.Types.ObjectId(userId.toString());
+    const blockedUserObjectId = new mongoose.Types.ObjectId(blockedUserId.toString());
+
     // Check if already blocked
-    const existing = await UserBlocking.findOne({ userId, blockedUserId });
+    const existing = await UserBlocking.findOne({
+      userId: userObjectId,
+      blockedUserId: blockedUserObjectId,
+    });
+
     if (existing) {
       return NextResponse.json(
-        { success: false, error: "User already blocked" },
-        { status: 409 }
+        { success: true, message: "User already blocked", data: existing },
+        { status: 200 }
       );
     }
 
     // Create block entry
     const blocking = await UserBlocking.create({
-      userId,
-      blockedUserId,
+      userId: userObjectId,
+      blockedUserId: blockedUserObjectId,
       reason,
     });
 
