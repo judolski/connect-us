@@ -46,6 +46,25 @@ export async function GET(req: Request) {
           ? new mongoose.Types.ObjectId(participantId.toString())
           : null;
 
+        let participantObj = participant;
+        if (participant) {
+          const rawPart =
+            typeof (participant as any).toObject === "function"
+              ? (participant as any).toObject()
+              : { ...participant };
+          const lastSeenTime = rawPart.lastSeen
+            ? new Date(rawPart.lastSeen).getTime()
+            : 0;
+          const twoMinutesAgo = Date.now() - 2 * 60 * 1000;
+          if (
+            (rawPart.status === "online" || rawPart.status === "away") &&
+            lastSeenTime < twoMinutesAgo
+          ) {
+            rawPart.status = "offline";
+          }
+          participantObj = rawPart;
+        }
+
         const unreadCount = participantObjectId
           ? await Message.countDocuments({
               senderId: participantObjectId,
@@ -57,7 +76,7 @@ export async function GET(req: Request) {
 
         return {
           id: chat._id ? chat._id.toString() : chat.id,
-          participant,
+          participant: participantObj,
           lastMessage,
           unreadCount,
         };

@@ -54,9 +54,8 @@ export const usePresence = ({
     }
 
     heartbeatRef.current = setInterval(() => {
-      if (statusRef.current === "online") {
-        updatePresence("online");
-      }
+      // Keep sending heartbeat so lastSeen stays fresh
+      updatePresence(statusRef.current);
     }, heartbeatInterval);
   };
 
@@ -64,7 +63,12 @@ export const usePresence = ({
    * Handle user activity
    */
   const handleActivity = () => {
-    lastActivityRef.current = Date.now();
+    const now = Date.now();
+    // Throttle rapid activity triggers (e.g. mousemove)
+    if (now - lastActivityRef.current < 1000 && statusRef.current === "online") {
+      return;
+    }
+    lastActivityRef.current = now;
 
     if (statusRef.current === "away") {
       updatePresence("online");
@@ -76,7 +80,7 @@ export const usePresence = ({
     }
 
     inactivityRef.current = setTimeout(() => {
-      if (statusRef.current === "online") {
+      if (statusRef.current === "online" && !document.hidden) {
         updatePresence("away");
       }
     }, awayAfter);
@@ -92,7 +96,8 @@ export const usePresence = ({
         clearInterval(heartbeatRef.current);
       }
     } else {
-      // Page is visible, resume heartbeat
+      // Page is visible again, immediately restore online status & heartbeat
+      updatePresence("online");
       startHeartbeat();
       handleActivity();
     }
@@ -104,16 +109,25 @@ export const usePresence = ({
   useEffect(() => {
     if (!enabled || !userId) return;
 
-    // Set initial status
+    // Set initial status to online and arm inactivity timer
     updatePresence("online");
+    handleActivity();
 
     // Start heartbeat
     startHeartbeat();
 
-    // Add event listeners for activity
-    const events = ["mousedown", "keydown", "scroll", "touchstart"];
+    // Add event listeners for comprehensive user activity
+    const events = [
+      "mousedown",
+      "mousemove",
+      "keydown",
+      "scroll",
+      "touchstart",
+      "click",
+      "focus",
+    ];
     events.forEach((event) => {
-      document.addEventListener(event, handleActivity, true);
+      window.addEventListener(event, handleActivity, { passive: true, capture: true });
     });
 
     // Add visibility change listener
@@ -129,7 +143,7 @@ export const usePresence = ({
       }
 
       events.forEach((event) => {
-        document.removeEventListener(event, handleActivity, true);
+        window.removeEventListener(event, handleActivity, { capture: true });
       });
 
       document.removeEventListener("visibilitychange", handleVisibilityChange);

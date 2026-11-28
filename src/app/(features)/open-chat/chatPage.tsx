@@ -158,6 +158,21 @@ export default function ChatPage() {
       setReceiverLastSeen(receiver.lastSeen);
     }
 
+    // Fetch fresh real-time presence from server to avoid stale localStorage status
+    api
+      .get("/api/presence", { params: { userId: receiver.id } })
+      .then((res) => {
+        if (res.data?.success && res.data.data) {
+          if (res.data.data.status) {
+            setReceiverStatus(res.data.data.status);
+          }
+          if (res.data.data.lastSeen) {
+            setReceiverLastSeen(res.data.data.lastSeen);
+          }
+        }
+      })
+      .catch(() => {});
+
     fetchBlockedUsers();
 
     const pusher = new Pusher(process.env.NEXT_PUBLIC_PUSHER_KEY!, {

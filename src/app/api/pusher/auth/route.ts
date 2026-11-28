@@ -31,8 +31,15 @@ export async function POST(req: Request) {
         );
       }
 
-      const auth = pusher.authorizeChannel(socket_id, channel_name);
-      //   return NextResponse.json(ResponseBody(statusCodes.OK, auth));
+      let presenceData;
+      if (channel_name.startsWith("presence-")) {
+        presenceData = {
+          user_id: socket_id,
+          user_info: {},
+        };
+      }
+
+      const auth = pusher.authorizeChannel(socket_id, channel_name, presenceData);
       return new Response(JSON.stringify(auth), {
         status: 200,
         headers: { "Content-Type": "application/json" },

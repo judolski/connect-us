@@ -17,6 +17,65 @@ const pusher = new Pusher({
   cluster: process.env.NEXT_PUBLIC_PUSHER_CLUSTER!,
 });
 
+export async function GET(request: NextRequest) {
+  try {
+    await connectToDatabase();
+    const { searchParams } = new URL(request.url);
+    const userId = searchParams.get("userId");
+
+    if (!userId) {
+      return NextResponse.json(
+        { success: false, error: "User ID is required" },
+        { status: 400 }
+      );
+    }
+
+    const user = await User.findById(userId)
+      .select("status lastSeen firstName lastName")
+      .lean<{
+        _id: any;
+        status?: string;
+        lastSeen?: Date;
+        firstName?: string;
+        lastName?: string;
+      }>();
+
+    if (!user) {
+      return NextResponse.json(
+        { success: false, error: "User not found" },
+        { status: 404 }
+      );
+    }
+
+    let calculatedStatus = user.status || "offline";
+    // 2 minutes heartbeat timeout to gracefully handle abruptly disconnected clients
+    const twoMinutesAgo = Date.now() - 2 * 60 * 1000;
+    const lastSeenTime = user.lastSeen ? new Date(user.lastSeen).getTime() : 0;
+
+    if (
+      (calculatedStatus === "online" || calculatedStatus === "away") &&
+      lastSeenTime < twoMinutesAgo
+    ) {
+      calculatedStatus = "offline";
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        userId: user._id,
+        status: calculatedStatus,
+        lastSeen: user.lastSeen,
+      },
+    });
+  } catch (error) {
+    logger.error("Presence fetch error", error as Error);
+    return NextResponse.json(
+      { success: false, error: "Failed to fetch presence" },
+      { status: 500 }
+    );
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     await connectToDatabase();
