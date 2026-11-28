@@ -160,6 +160,15 @@ export function useGlobalUnreadSync(userId: string | null | undefined, enabled: 
       );
     });
 
+    // Forward incoming WebRTC call signals to the global CallManager
+    channel.bind("call-signal", (data: any) => {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("connectus-call-signal", { detail: data })
+        );
+      }
+    });
+
     const presenceChannel = pusher.subscribe("presence-channel");
     presenceChannel.bind(
       "user-status-changed",

@@ -153,3 +153,94 @@ export async function showIncomingMessageNotification(
     }
   }
 }
+
+let ringtoneInterval: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Play a single ringtone pulse (two-tone soft phone ring)
+ */
+function playRingPulse(): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const playTone = (freq: number, start: number, dur: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.14, start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + dur);
+    };
+
+    playTone(440, now, 0.35);
+    playTone(554.37, now + 0.18, 0.4);
+  } catch {
+    // Ignore autoplay errors
+  }
+}
+
+/**
+ * Start looping incoming call ringtone
+ */
+export function startRingtone(): void {
+  stopRingtone();
+  if (!isSoundEnabled()) return;
+  playRingPulse();
+  ringtoneInterval = setInterval(playRingPulse, 2000);
+}
+
+/**
+ * Stop incoming call ringtone
+ */
+export function stopRingtone(): void {
+  if (ringtoneInterval) {
+    clearInterval(ringtoneInterval);
+    ringtoneInterval = null;
+  }
+}
+
+/**
+ * Show OS notification for an incoming call when app is backgrounded
+ */
+export async function showIncomingCallNotification(
+  callerName: string,
+  callType: "audio" | "video"
+): Promise<void> {
+  if (typeof window === "undefined" || !("Notification" in window)) return;
+  if (Notification.permission !== "granted") return;
+
+  const title = `${callerName || "Someone"}`;
+  const body =
+    callType === "video" ? "Incoming video call..." : "Incoming voice call...";
+  const options: NotificationOptions & { renotify?: boolean } = {
+    body,
+    icon: "/images/connect-us-logo.png",
+    badge: "/images/connect-us-logo.png",
+    tag: "connectus-incoming-call",
+    renotify: true,
+  };
+
+  try {
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg && reg.showNotification) {
+        await reg.showNotification(title, options);
+        return;
+      }
+    }
+    const notif = new Notification(title, options);
+    notif.onclick = () => {
+      window.focus();
+      notif.close();
+    };
+  } catch {
+    // Ignore notification errors
+  }
+}

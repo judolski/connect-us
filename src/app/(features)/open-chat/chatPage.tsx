@@ -23,11 +23,13 @@ import {
   X,
   Info,
   Phone,
+  Video,
   Mail,
   Calendar,
   Sparkles,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
+import { useCallStore } from "@/stores/useCallStore";
 import Loader from "@/components/loader";
 import { OnlineStatus } from "@/components/OnlineStatus";
 import { TypingIndicator } from "@/components/TypingIndicator";
@@ -114,6 +116,24 @@ export default function ChatPage() {
   } = useFileUpload({ showToast: true });
 
   const isReceiverBlocked = receiverId ? isUserBlocked(receiverId) : false;
+  const startOutgoingCall = useCallStore((s) => s.startOutgoingCall);
+
+  const handleStartCall = (type: "audio" | "video") => {
+    if (!receiverId || !receiverProfile) return;
+    if (isReceiverBlocked) {
+      toast.error("Unblock this user to place a call");
+      return;
+    }
+    startOutgoingCall(
+      {
+        id: receiverId,
+        firstName: receiverProfile.firstName || receiverName || "User",
+        lastName: receiverProfile.lastName || "",
+        profileImage: receiverProfile.profileImage ?? null,
+      },
+      type
+    );
+  };
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "instant" });
@@ -474,6 +494,24 @@ export default function ChatPage() {
         </div>
 
         <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => handleStartCall("audio")}
+            className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+            aria-label="Voice call"
+            title="Voice call"
+          >
+            <Phone className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleStartCall("video")}
+            className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+            aria-label="Video call"
+            title="Video call"
+          >
+            <Video className="w-4 h-4" />
+          </button>
           <ThemeToggle size="sm" />
           <button
             type="button"

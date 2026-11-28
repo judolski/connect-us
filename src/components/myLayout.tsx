@@ -9,6 +9,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { usePresence } from "@/hooks/usePresence";
 import { useGlobalUnreadSync } from "@/hooks/useGlobalUnreadSync";
 import { PullToRefresh } from "./PullToRefresh";
+import { CallManager } from "./CallManager";
 
 export default function ClientLayout({
   children,
@@ -47,6 +48,7 @@ export default function ClientLayout({
           {children}
         </div>
       </PullToRefresh>
+      {isLoggedIn() && <CallManager />}
       {showBottomNav && <BottomNavigation />}
     </ErrorBoundary>
   );
