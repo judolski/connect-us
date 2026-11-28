@@ -326,7 +326,7 @@ export default function ChatPage() {
     }
   };
 
-  if (loading) return <Loader type="line" />;
+  if (loading) return <Loader type="chat" />;
   if (!senderId) return null;
 
   return (

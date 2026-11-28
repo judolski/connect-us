@@ -98,7 +98,7 @@ const ChatPage = () => {
     }
   };
 
-  return loading ? <Loader type="line" /> : <ChatList chatLists={chatLists} />;
+  return loading ? <Loader type="chat-list" /> : <ChatList chatLists={chatLists} />;
 };
 
 export default ChatPage;
