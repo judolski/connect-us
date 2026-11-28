@@ -38,10 +38,17 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
     subtitle?: string;
   } | null>(null);
 
-  const openChat = (targetUser: IUser) => {
+  const openChat = (targetUser: any) => {
+    // Ensure participant ID is always normalized to .id
+    const participantId = String(targetUser?.id || targetUser?._id || "");
+    const normalizedUser = {
+      ...targetUser,
+      id: participantId,
+      _id: participantId,
+    };
     // Optimistically clear the unread badge for this chat before navigating
-    onChatOpen?.(String(targetUser.id));
-    localStorage.setItem("receiverData", JSON.stringify(targetUser));
+    onChatOpen?.(participantId);
+    localStorage.setItem("receiverData", JSON.stringify(normalizedUser));
     router.push("/open-chat");
   };
 

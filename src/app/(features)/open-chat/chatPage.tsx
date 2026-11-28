@@ -133,11 +133,17 @@ export default function ChatPage() {
       return;
     }
 
-    setReceiverId(receiver.id);
-    setsenderId(sender.id);
-    setReceiverProfile(receiver);
+    const targetReceiverId = String(receiver.id || (receiver as any)._id || "");
+    const targetSenderId = String(sender.id || (sender as any)._id || "");
 
-    const savedBg = localStorage.getItem(`chat_wallpaper_${receiver.id}`);
+    setReceiverId(targetReceiverId);
+    setsenderId(targetSenderId);
+    setReceiverProfile({
+      ...receiver,
+      id: targetReceiverId,
+    });
+
+    const savedBg = localStorage.getItem(`chat_wallpaper_${targetReceiverId}`);
     if (savedBg) {
       setChatWallpaper(savedBg);
     } else {
@@ -158,20 +164,22 @@ export default function ChatPage() {
       setReceiverLastSeen(receiver.lastSeen);
     }
 
-    // Fetch fresh real-time presence from server to avoid stale localStorage status
-    api
-      .get("/api/presence", { params: { userId: receiver.id } })
-      .then((res) => {
-        if (res.data?.success && res.data.data) {
-          if (res.data.data.status) {
-            setReceiverStatus(res.data.data.status);
+    // Fetch fresh real-time presence from server using targetReceiverId
+    if (targetReceiverId) {
+      api
+        .get("/api/presence", { params: { userId: targetReceiverId } })
+        .then((res) => {
+          if (res.data?.success && res.data.data) {
+            if (res.data.data.status) {
+              setReceiverStatus(res.data.data.status);
+            }
+            if (res.data.data.lastSeen) {
+              setReceiverLastSeen(res.data.data.lastSeen);
+            }
           }
-          if (res.data.data.lastSeen) {
-            setReceiverLastSeen(res.data.data.lastSeen);
-          }
-        }
-      })
-      .catch(() => {});
+        })
+        .catch(() => {});
+    }
 
     fetchBlockedUsers();
 
@@ -185,7 +193,7 @@ export default function ChatPage() {
       setSocketId(socket_Id);
     });
 
-    const sortedIds = [String(sender.id), String(receiver.id)].sort();
+    const sortedIds = [targetSenderId, targetReceiverId].sort();
     const channelName = `private-chat-${sortedIds[0]}-${sortedIds[1]}`;
 
     const readMessages = (
@@ -206,8 +214,8 @@ export default function ChatPage() {
     channel.bind("new-message", (data: Message) => {
       addMessage(data);
       setIsReceiverTyping(false);
-      const sId = String(data.senderId?.id || (data.senderId as any)?._id || receiver.id);
-      const rId = String(data.receiverId?.id || (data.receiverId as any)?._id || sender.id);
+      const sId = String(data.senderId?.id || (data.senderId as any)?._id || targetReceiverId);
+      const rId = String(data.receiverId?.id || (data.receiverId as any)?._id || targetSenderId);
       readMessages(
         [data.id || (data as any)._id],
         sId,
@@ -225,7 +233,7 @@ export default function ChatPage() {
     });
 
     channel.bind("user-typing", (data: { userId: string }) => {
-      if (String(data.userId) === String(receiver.id)) {
+      if (String(data.userId) === targetReceiverId) {
         setIsReceiverTyping(true);
         if (receiverTypingTimeoutRef.current) {
           clearTimeout(receiverTypingTimeoutRef.current);
@@ -244,7 +252,7 @@ export default function ChatPage() {
         status: "online" | "away" | "offline";
         lastSeen?: string;
       }) => {
-        if (String(data.userId) === String(receiver.id)) {
+        if (String(data.userId) === targetReceiverId) {
           setReceiverStatus(data.status);
           if (data.lastSeen) setReceiverLastSeen(data.lastSeen);
         }
@@ -253,13 +261,13 @@ export default function ChatPage() {
 
     setLoading(true);
     api
-      .get("/api/messages", { params: { receiverId: receiver.id } })
+      .get("/api/messages", { params: { receiverId: targetReceiverId } })
       .then((res) => {
         setLoading(false);
         if (res.data.success) {
           setMessages(res.data.data || []);
-          const receiverTargetId = String(receiver.id || (receiver as any)._id);
-          const senderTargetId = String(sender.id || (sender as any)._id);
+          const receiverTargetId = targetReceiverId;
+          const senderTargetId = targetSenderId;
           const unreadMsgIds = (res.data.data || [])
             .filter(
               (msg: Message) =>
