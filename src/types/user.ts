@@ -4,6 +4,7 @@ export type IUser = {
   lastName: string;
   email: string;
   phoneNumber: string;
+  profileImage?: string | null;
   status: string;
   createdAt: string;
 };

@@ -5,6 +5,7 @@ export type AuthData = {
   lastName: string;
   email: string;
   phoneNumber: string;
+  profileImage?: string | null;
   token: string;
   role: string;
 };

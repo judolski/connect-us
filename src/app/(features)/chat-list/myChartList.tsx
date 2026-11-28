@@ -222,8 +222,16 @@ const ChatList = ({ chatLists }: ChatListProps) => {
                   }`}
                 >
                   <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                    <div className="w-12 h-12 shrink-0 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center font-bold text-base shadow-sm">
-                      {initials}
+                    <div className="w-12 h-12 shrink-0 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center font-bold text-base shadow-sm overflow-hidden">
+                      {chat.participant.profileImage ? (
+                        <img
+                          src={chat.participant.profileImage}
+                          alt={`${chat.participant.firstName} ${chat.participant.lastName}`}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        initials
+                      )}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">

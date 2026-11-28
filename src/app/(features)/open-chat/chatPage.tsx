@@ -370,9 +370,17 @@ export default function ChatPage() {
             className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-xl p-1 -ml-1 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
             aria-label="View contact details"
           >
-            <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center text-sm font-bold shadow-sm">
-              {`${receiverProfile?.firstName?.[0] || ""}${receiverProfile?.lastName?.[0] || ""}`.toUpperCase() ||
-                receiverName[0]?.toUpperCase()}
+            <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center text-sm font-bold shadow-sm overflow-hidden">
+              {receiverProfile?.profileImage ? (
+                <img
+                  src={receiverProfile.profileImage}
+                  alt={receiverName}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                `${receiverProfile?.firstName?.[0] || ""}${receiverProfile?.lastName?.[0] || ""}`.toUpperCase() ||
+                receiverName[0]?.toUpperCase()
+              )}
             </div>
             <div className="min-w-0 flex-1">
               <div className="font-semibold text-sm sm:text-base text-slate-900 dark:text-white truncate leading-tight">
@@ -739,9 +747,17 @@ export default function ChatPage() {
                 <X className="w-4 h-4" />
               </button>
               <div className="flex flex-col items-center text-center">
-                <div className="w-20 h-20 rounded-full bg-white/20 backdrop-blur-md border-2 border-white/40 flex items-center justify-center text-2xl font-bold shadow-lg mb-3">
-                  {`${receiverProfile?.firstName?.[0] || ""}${receiverProfile?.lastName?.[0] || ""}`.toUpperCase() ||
-                    receiverName[0]?.toUpperCase()}
+                <div className="w-20 h-20 rounded-full bg-white/20 backdrop-blur-md border-2 border-white/40 flex items-center justify-center text-2xl font-bold shadow-lg mb-3 overflow-hidden">
+                  {receiverProfile?.profileImage ? (
+                    <img
+                      src={receiverProfile.profileImage}
+                      alt={receiverName}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    `${receiverProfile?.firstName?.[0] || ""}${receiverProfile?.lastName?.[0] || ""}`.toUpperCase() ||
+                    receiverName[0]?.toUpperCase()
+                  )}
                 </div>
                 <h2 className="text-xl font-bold">{receiverName}</h2>
                 <div className="mt-1 opacity-90">
