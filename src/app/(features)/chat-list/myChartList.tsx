@@ -8,7 +8,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAuthStore } from "@/stores/authStore";
-import { useChatStore } from "@/stores/useChatStore";
 import {
   Search,
   X,
@@ -28,12 +27,6 @@ interface ChatListProps {
 const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
   const router = useRouter();
   const currentUserId = useAuthStore((s) => s.authDataValue?.id);
-  const storeTotalUnread = useChatStore((s) => s.totalUnreadCount);
-  const listUnread = chatLists.reduce(
-    (sum, chat) => sum + (chat.unreadCount || 0),
-    0
-  );
-  const totalUnread = storeTotalUnread > 0 ? storeTotalUnread : listUnread;
 
   const [phone, setPhone] = useState<string>("");
   const [isSearching, setIsSearching] = useState<boolean>(false);
@@ -81,16 +74,9 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
       {/* Header */}
       <header className="shrink-0 px-4 sm:px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Chats
-            </h1>
-            {totalUnread > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-xs font-bold shadow-xs">
-                {totalUnread > 99 ? "99+" : totalUnread} unread
-              </span>
-            )}
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Chats
+          </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {chatLists.length}{" "}
             {chatLists.length === 1 ? "conversation" : "conversations"}
