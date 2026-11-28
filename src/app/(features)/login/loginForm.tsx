@@ -93,15 +93,22 @@ export default function LoginForm() {
           </div>
         </div>
 
-        <button
-          type="submit"
-          className="w-full bg-[#3257A9] text-white py-2 px-4 rounded-md cursor-pointer hover:bg-[#304ea9]">
-          {loading ? "Logging in..." : "Login"}
-        </button>
+        {!loading && (
+          <button disabled={loading}
+            type="submit"
+            className="w-full bg-[#3257A9] text-white py-2 px-4 rounded-md cursor-pointer hover:bg-[#304ea9]">
+            {loading ? "Logging in..." : "Login"}
+          </button>
+        )}
+        {loading && (
+          <div className="flex justify-center items-center h-full">
+            <div className="w-10 h-10 border-8 border-gray-300 border-t-[#3257A9] rounded-full animate-spin"></div>
+          </div>
+        )}
 
         {error !== null && (
           <p className="text-red-600 bg-red-100 rounded-sm p-1 text-sm mt-1">
-            ❌ {error}
+             {error}
           </p>
         )}
       </form>

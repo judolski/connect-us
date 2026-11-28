@@ -1,10 +1,13 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Phone, Mail, User2, Pencil } from "lucide-react";
+import { Phone, Mail, User2, Pencil, LogOut } from "lucide-react";
 import api from "@/lib/axios";
 import { IUser } from "@/types/user";
 import Loader from "@/components/loader";
+import { useAuthStore } from "@/stores/authStore";
+import { ThemeToggle } from "@/components/ThemeToggle";
+
 
 function getInitials(firstName: string, lastName: string) {
   return (
@@ -13,6 +16,8 @@ function getInitials(firstName: string, lastName: string) {
 }
 
 const UserProfile = () => {
+  const { setAuth, clearAuth } = useAuthStore();
+
   const [mounted, setMounted] = useState(false);
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -41,6 +46,7 @@ const UserProfile = () => {
         setProfileName({ firstName: data.firstName, lastName: data.lastName });
         setEditing(false);
       } else {
+        setLoading(false);
         console.error("Failed to fetch profile:", res.data.message);
       }
     });
@@ -65,6 +71,11 @@ const UserProfile = () => {
     });
   };
 
+  const logOut = () => {
+    clearAuth();
+    window.location.href = "/login";
+  };
+
   return loading ? (
     <Loader type="profile" />
   ) : (
@@ -79,6 +90,17 @@ const UserProfile = () => {
             <div className="text-xl font-semibold text-gray-900 mb-1 flex items-center gap-2">
               <User2 className="w-5 h-5 text-indigo-400" />
               {profileName.firstName} {profileName.lastName}
+            </div>
+
+            <div className="mt-2 flex items-center gap-3">
+              <button
+                onClick={logOut}
+                className="rounded-full px-6 py-2 font-semibold text-base  shadow transition-colors duration-200 bg-gradient-to-r from-red-400 to-red-600 text-white hover:from-red-500 hover:to-red-700"
+              >
+                Logout
+              </button>
+              <ThemeToggle variant="dropdown" showLabel />
+            </div>
             </div>
             {!editing && (
               <button
@@ -200,13 +222,19 @@ const UserProfile = () => {
                       className={`rounded-full px-6 py-2 font-semibold text-base mt-2 shadow transition-colors duration-200 ${"bg-gradient-to-r from-green-400 to-green-600 text-white hover:from-green-500 hover:to-green-700"}`}>
                       {"Save"}
                     </button>
+                    <button
+                      onClick={() => setEditing(false)}
+                      className={`rounded-full px-6 py-2 font-semibold text-base mt-2 shadow transition-colors duration-200 ${"bg-gradient-to-r from-red-400 to-red-600 text-white hover:from-red-500 hover:to-red-700"}`}>
+                      {"Cancel"}
+                    </button>
                   </div>
                 )}
+                
               </div>
             </div>
           </div>
         </div>
-      </div>
+      
     )
   );
 };

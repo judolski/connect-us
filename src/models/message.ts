@@ -14,6 +14,14 @@ const MessageSchema = new mongoose.Schema(
       required: true,
     },
     message: { type: String, required: true },
+    attachments: [
+      {
+        url: { type: String, required: true },
+        type: { type: String, required: true }, // mime type
+        name: { type: String, required: true },
+        size: { type: Number, required: true },
+      },
+    ],
     isRead: { type: Boolean, default: false },
     isDeleted: {
       type: Boolean,

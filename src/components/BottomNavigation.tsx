@@ -38,7 +38,7 @@ const BottomNavigation: React.FC = () => {
 
   return (
     isClient && (
-      <nav className="fixed bottom-0 left-1/2 transform -translate-x-1/2 w-full sm:max-w-lg bg-white border-t border-gray-200 flex justify-around items-center z-50 shadow-[0_-2px_12px_rgba(0,0,0,0.04)]">
+      <nav className="fixed bottom-0 pb-2 left-1/2 transform -translate-x-1/2 w-full sm:max-w-lg bg-white border-t border-gray-200 flex justify-around items-center z-50 shadow-[0_-2px_12px_rgba(0,0,0,0.04)]">
         {menus.map((menu, idx) => (
           <button
             key={menu.label}

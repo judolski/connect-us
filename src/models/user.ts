@@ -8,6 +8,11 @@ const UserSchema = new mongoose.Schema(
     phoneNumber: { type: String, unique: true, required: true },
     email: { type: String, default: null, unique: true, required: false },
     password: { type: String, default: null, required: false },
+    profileImage: {
+      type: String,
+      default: null,
+      required: false,
+    },
     roleId: {
       type: Schema.Types.ObjectId,
       ref: "Role",
@@ -17,6 +22,10 @@ const UserSchema = new mongoose.Schema(
       type: String,
       enum: ["active", "inactive", "blocked"],
       default: "active",
+    },
+    lastSeen: {
+      type: Date,
+      default: new Date(),
     },
     isDeleted: {
       type: Boolean,

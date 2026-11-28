@@ -5,6 +5,7 @@ import { formatDateTime2 } from "@/utils/formatters";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 interface ChatListProps {
   chatLists: IChatList[];
@@ -49,16 +50,18 @@ const ChatList = (chatListProps: ChatListProps) => {
             height={40}
             alt="Connect logo"
           /> */}
-          <span className="md:text-xl !text-[22px] text-gray-600 font-bold">
+          <span className="md:text-xl !text-[22px] text-gray-600 dark:text-slate-100 font-bold">
             Chats
           </span>
         </div>
-        <button
-          onClick={() => {
-            setIsSearching(isSearching ? false : true);
-            setUser(null);
-          }}
-          aria-label="Search">
+        <div className="flex items-center gap-2">
+          <ThemeToggle size="sm" />
+          <button
+            onClick={() => {
+              setIsSearching(isSearching ? false : true);
+              setUser(null);
+            }}
+            aria-label="Search">
           {isSearching && (
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -91,6 +94,7 @@ const ChatList = (chatListProps: ChatListProps) => {
             </svg>
           )}
         </button>
+        </div>
       </div>
 
       {/* Search Panel */}
