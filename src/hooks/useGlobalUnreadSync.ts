@@ -14,7 +14,7 @@ export function useGlobalUnreadSync(userId: string | null | undefined, enabled: 
     // Helper to refresh global unread count
     const refreshCount = async () => {
       try {
-        const res = await api.get("/api/users/chat-list");
+        const res = await api.get(`/api/users/chat-list?t=${Date.now()}`);
         if (res.data.success && Array.isArray(res.data.data)) {
           const total = res.data.data.reduce(
             (sum: number, chat: any) => sum + (chat.unreadCount || 0),

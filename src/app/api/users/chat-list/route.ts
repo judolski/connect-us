@@ -4,16 +4,23 @@ import { ChatList } from "@/models/chatList";
 import { Message } from "@/models/message";
 import { ResponseBody } from "@/utils/apiResponse";
 import { extractUserInfoFromToken } from "@/utils/auth";
+import mongoose from "mongoose";
 import { NextResponse } from "next/server";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function GET(req: Request) {
-  connectToDatabase();
+  await connectToDatabase();
 
   try {
     const userInfo = await extractUserInfoFromToken(req);
     const { id } = userInfo;
+    const myIdStr = String(id);
+    const myObjectId = new mongoose.Types.ObjectId(myIdStr);
+
     const chatList = await ChatList.find({
-      $or: [{ userA: id }, { userB: id }],
+      $or: [{ userA: myObjectId }, { userB: myObjectId }],
     })
       .populate({
         path: "userA",
@@ -31,17 +38,29 @@ export async function GET(req: Request) {
     const formattedChatList = await Promise.all(
       chatList.map(async (chat) => {
         const { userA, userB, lastMessage } = chat;
-        const participant =
-          userA.id.toString() == id.toString() ? userB : userA;
+        const userAId = String(userA?._id || userA?.id || userA || "");
+        const participant = userAId === myIdStr ? userB : userA;
 
-        const unreadCount = await Message.countDocuments({
-          senderId: participant._id,
-          receiverId: id,
-          isRead: false,
-          isDeleted: { $ne: true },
-        });
+        const participantId = participant?._id || participant?.id;
+        const participantObjectId = participantId
+          ? new mongoose.Types.ObjectId(participantId.toString())
+          : null;
 
-        return { id: chat.id, participant, lastMessage, unreadCount };
+        const unreadCount = participantObjectId
+          ? await Message.countDocuments({
+              senderId: participantObjectId,
+              receiverId: myObjectId,
+              isRead: false,
+              isDeleted: { $ne: true },
+            })
+          : 0;
+
+        return {
+          id: chat._id ? chat._id.toString() : chat.id,
+          participant,
+          lastMessage,
+          unreadCount,
+        };
       })
     );
 
@@ -55,7 +74,14 @@ export async function GET(req: Request) {
       return timeB - timeA;
     });
 
-    return NextResponse.json(ResponseBody(statusCodes.OK, formattedChatList));
+    const response = NextResponse.json(
+      ResponseBody(statusCodes.OK, formattedChatList)
+    );
+    response.headers.set(
+      "Cache-Control",
+      "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0"
+    );
+    return response;
   } catch (error) {
     console.log(error);
     return NextResponse.json(ResponseBody(statusCodes.INTERNAL_SERVER_ERROR));

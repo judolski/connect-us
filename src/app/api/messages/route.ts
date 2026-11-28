@@ -123,9 +123,7 @@ export async function POST(req: Request) {
     };
 
     const chatListChannelName = `private-chat-${receiverId.toString()}`;
-    await pusher.trigger(chatListChannelName, "chat-list", formattedChat, {
-      socket_id: socketId,
-    });
+    await pusher.trigger(chatListChannelName, "chat-list", formattedChat);
 
     return NextResponse.json(ResponseBody(statusCodes.OK, populatedMsg));
   } catch (error: any) {

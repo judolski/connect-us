@@ -72,6 +72,7 @@ const ChatPage = () => {
         );
         return [updated, ...rest];
       });
+      getChatList(false);
     });
 
     // When THIS user reads messages from a sender, clear that chat's unread badge
@@ -147,21 +148,21 @@ const ChatPage = () => {
     };
   }, []);
 
-  const getChatList = async () => {
-    setLoading(true);
+  const getChatList = async (showLoader = true) => {
+    if (showLoader) setLoading(true);
     try {
-      const res = await api.get("/api/users/chat-list");
+      const res = await api.get(`/api/users/chat-list?t=${Date.now()}`);
 
       const { data, message, success } = res.data;
 
       if (success) {
         setChatLists(data);
-      } else {
+      } else if (showLoader) {
         alert(message);
       }
     } catch (err) {
     } finally {
-      setLoading(false);
+      if (showLoader) setLoading(false);
     }
   };
 
