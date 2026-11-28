@@ -30,7 +30,14 @@ export default function ClientLayout({
   useGlobalUnreadSync(authDataValue?.id, isLoggedIn());
 
   // whitelist for public routes
-  const publicRoutes = ["/login", "/signup", "/create-account", "/"];
+  const publicRoutes = [
+    "/login",
+    "/signup",
+    "/create-account",
+    "/forgot-password",
+    "/reset-password",
+    "/",
+  ];
 
   useEffect(() => {
     if (!isLoggedIn() && !publicRoutes.includes(pathname)) {

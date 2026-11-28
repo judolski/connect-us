@@ -22,16 +22,28 @@ export async function POST(req: Request) {
 
     const { phoneNumber, email, password } = body;
 
+    if (!phoneNumber || !password) {
+      return NextResponse.json(
+        ResponseBody(
+          statusCodes.BAD_REQUEST,
+          null,
+          "Phone number and password are required"
+        )
+      );
+    }
+
+    const checkConditions: any[] = [{ phoneNumber: phoneNumber }];
+    if (email && email.trim()) {
+      checkConditions.push({ email: email.trim() });
+    }
+
     const emailOrPhoneExist = await User.findOne({
-      $or: [
-        { email: email }, // Check if the email exists
-        { phoneNumber: phoneNumber }, // Check if the phone exists
-      ],
+      $or: checkConditions,
     });
 
     if (emailOrPhoneExist) {
       const existingValue =
-        emailOrPhoneExist.email === email
+        email && emailOrPhoneExist.email === email
           ? emailOrPhoneExist.email
           : emailOrPhoneExist.phoneNumber;
 
@@ -39,7 +51,7 @@ export async function POST(req: Request) {
         ResponseBody(
           statusCodes.CONFLICT,
           null,
-          `${existingValue} already exist in the system`
+          `${existingValue} already exists in the system`
         )
       );
     }
@@ -55,22 +67,18 @@ export async function POST(req: Request) {
       );
     }
 
-    const roles = await Role.findOne({ name: "User" });
-
-    if (!roles) {
-      return NextResponse.json(
-        ResponseBody(
-          statusCodes.BAD_REQUEST,
-          null,
-          "Default role 'User' not found"
-        )
-      );
+    let role = await Role.findOne({ name: "User" });
+    if (!role) {
+      role = await Role.create({ name: "User" });
     }
 
     const response = new User({
-      ...body,
+      phoneNumber,
+      email: email?.trim() ? email.trim() : null,
+      firstName: body.firstName?.trim() || "",
+      lastName: body.lastName?.trim() || "",
       password: passwordHarsh,
-      roleId: roles._id,
+      roleId: role._id,
     });
 
     await response.save({ session });

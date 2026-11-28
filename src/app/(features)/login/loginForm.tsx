@@ -35,7 +35,13 @@ export default function LoginForm() {
       if (data.success) {
         const authData: AuthData = data.data;
         setAuth(authData);
-        router.push("/chat-list");
+
+        // If new user registered with just phone and hasn't filled profile, redirect to profile
+        if (!authData.firstName && !authData.lastName) {
+          router.push("/profile");
+        } else {
+          router.push("/chat-list");
+        }
       } else {
         setError(data.message || "Invalid credentials");
       }

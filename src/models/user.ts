@@ -3,11 +3,13 @@ import "./role";
 
 const UserSchema = new mongoose.Schema(
   {
-    firstName: { type: String, required: true },
-    lastName: { type: String, required: true },
+    firstName: { type: String, default: "", required: false },
+    lastName: { type: String, default: "", required: false },
     phoneNumber: { type: String, unique: true, required: true },
-    email: { type: String, default: null, unique: true, required: false },
+    email: { type: String, default: null, unique: true, sparse: true, required: false },
     password: { type: String, default: null, required: false },
+    resetPasswordToken: { type: String, default: null },
+    resetPasswordExpires: { type: Date, default: null },
     profileImage: {
       type: String,
       default: null,
