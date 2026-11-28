@@ -79,6 +79,9 @@ export default function ChatPage() {
   const [chatWallpaper, setChatWallpaper] = useState<string | null>(null);
   const [showWallpaperModal, setShowWallpaperModal] = useState(false);
   const [previewProfileImage, setPreviewProfileImage] = useState<string | null>(null);
+  const [callAgainPrompt, setCallAgainPrompt] = useState<{
+    type: "audio" | "video";
+  } | null>(null);
 
   const {
     messages,
@@ -679,7 +682,17 @@ export default function ChatPage() {
 
                         {text && (
                           text.startsWith("📞 ") ? (
-                            <div className="flex items-center gap-2 py-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCallAgainPrompt({
+                                  type: text.toLowerCase().includes("video")
+                                    ? "video"
+                                    : "audio",
+                                })
+                              }
+                              className="flex items-center gap-2 py-1 text-left w-full cursor-pointer hover:opacity-90 transition-opacity"
+                            >
                               <div
                                 className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
                                   text.includes("Missed") || text.includes("Declined")
@@ -689,7 +702,7 @@ export default function ChatPage() {
                                     : "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400"
                                 }`}
                               >
-                                {text.includes("Video") ? (
+                                {text.toLowerCase().includes("video") ? (
                                   <Video className="w-4 h-4" />
                                 ) : (
                                   <Phone className="w-4 h-4" />
@@ -704,10 +717,10 @@ export default function ChatPage() {
                                     isMine ? "text-indigo-200" : "text-slate-500 dark:text-slate-400"
                                   }`}
                                 >
-                                  {isMine ? "Outgoing" : "Incoming"}
+                                  {isMine ? "Outgoing" : "Incoming"} · Tap to call again
                                 </div>
                               </div>
-                            </div>
+                            </button>
                           ) : (
                             <p className="leading-relaxed whitespace-pre-wrap">{text}</p>
                           )
@@ -721,7 +734,7 @@ export default function ChatPage() {
                           }`}
                         >
                           <span>{formatDateTime(createdAt!)}</span>
-                          {isMine && (
+                          {isMine && !text?.startsWith("📞 ") && (
                             <span>
                               {id ? (
                                 id === "failed" ? (
@@ -1082,6 +1095,58 @@ export default function ChatPage() {
         onSelectWallpaper={handleUpdateWallpaper}
         contactName={receiverName}
       />
+
+      {/* Call Again Confirmation Modal */}
+      {callAgainPrompt && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setCallAgainPrompt(null)}
+        >
+          <div
+            className="w-full max-w-xs rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                {callAgainPrompt.type === "video" ? (
+                  <Video className="w-5 h-5" />
+                ) : (
+                  <Phone className="w-5 h-5" />
+                )}
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Call {receiverName} again?
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Start a {callAgainPrompt.type === "video" ? "video" : "voice"} call
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 mt-4">
+              <button
+                type="button"
+                onClick={() => setCallAgainPrompt(null)}
+                className="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const callTypeToStart = callAgainPrompt.type;
+                  setCallAgainPrompt(null);
+                  handleStartCall(callTypeToStart);
+                }}
+                className="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors cursor-pointer"
+              >
+                Call Again
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

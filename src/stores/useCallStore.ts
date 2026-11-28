@@ -11,8 +11,10 @@ export interface CallPeer {
 }
 
 interface CallStoreState {
+  callId: string | null;
   callState: CallState;
   callType: CallType;
+  isCaller: boolean;
   peer: CallPeer | null;
   incomingOffer: RTCSessionDescriptionInit | null;
   isMuted: boolean;
@@ -23,7 +25,8 @@ interface CallStoreState {
   receiveIncomingCall: (
     peer: CallPeer,
     callType: CallType,
-    offer: RTCSessionDescriptionInit
+    offer: RTCSessionDescriptionInit,
+    callId?: string | null
   ) => void;
   setConnected: () => void;
   toggleMute: () => void;
@@ -32,8 +35,10 @@ interface CallStoreState {
 }
 
 export const useCallStore = create<CallStoreState>((set) => ({
+  callId: null,
   callState: "idle",
   callType: "audio",
+  isCaller: false,
   peer: null,
   incomingOffer: null,
   isMuted: false,
@@ -42,8 +47,10 @@ export const useCallStore = create<CallStoreState>((set) => ({
 
   startOutgoingCall: (peer, callType) =>
     set({
+      callId: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
       callState: "calling",
       callType,
+      isCaller: true,
       peer,
       incomingOffer: null,
       isMuted: false,
@@ -51,10 +58,12 @@ export const useCallStore = create<CallStoreState>((set) => ({
       callStartTime: null,
     }),
 
-  receiveIncomingCall: (peer, callType, offer) =>
+  receiveIncomingCall: (peer, callType, offer, callId = null) =>
     set({
+      callId: callId ?? `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
       callState: "ringing",
       callType,
+      isCaller: false,
       peer,
       incomingOffer: offer,
       isMuted: false,
@@ -73,8 +82,10 @@ export const useCallStore = create<CallStoreState>((set) => ({
 
   resetCall: () =>
     set({
+      callId: null,
       callState: "idle",
       callType: "audio",
+      isCaller: false,
       peer: null,
       incomingOffer: null,
       isMuted: false,

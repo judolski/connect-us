@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
 
     const senderId = String((currentUser as any).id);
     const body = await req.json();
-    const { targetUserId, type, callType, payload, callerInfo } = body;
+    const { targetUserId, type, callType, payload, callerInfo, callId } = body;
 
     if (!targetUserId || !type || !ALLOWED_SIGNALS.has(type)) {
       return NextResponse.json(
@@ -68,6 +68,7 @@ export async function POST(req: NextRequest) {
       senderId,
       type,
       callType: callType || "audio",
+      callId: callId ?? null,
       payload: payload ?? null,
       callerInfo: callerInfo ?? null,
     });

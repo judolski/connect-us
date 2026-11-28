@@ -65,6 +65,7 @@ export function CallManager() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
   const callLoggedRef = useRef<boolean>(false);
+  const endedCallIdsRef = useRef<Set<string>>(new Set());
 
   // Helper to log finished / missed call to the chat
   const logCallMessage = useCallback(
@@ -145,13 +146,15 @@ export function CallManager() {
         | "call-reject"
         | "call-end",
       signalCallType: "audio" | "video",
-      payload?: any
+      payload?: any,
+      signalCallId?: string | null
     ) => {
       try {
         await api.post("/api/calls/signal", {
           targetUserId,
           type,
           callType: signalCallType,
+          callId: signalCallId ?? useCallStore.getState().callId,
           payload,
           callerInfo:
             type === "call-offer" && authData
@@ -240,6 +243,13 @@ export function CallManager() {
 
     activeCallInitiatedRef.current = true;
     let cancelled = false;
+    const currentCallId = useCallStore.getState().callId;
+
+    const isStillActive = () =>
+      !cancelled &&
+      useCallStore.getState().callState === "calling" &&
+      useCallStore.getState().callId === currentCallId &&
+      !(currentCallId && endedCallIdsRef.current.has(currentCallId));
 
     const startCall = async () => {
       try {
@@ -248,7 +258,7 @@ export function CallManager() {
           video: callType === "video",
         });
 
-        if (cancelled) {
+        if (!isStillActive()) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
@@ -264,20 +274,35 @@ export function CallManager() {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
 
-        await sendSignal(peer.id, "call-offer", callType, offer);
+        if (!isStillActive()) {
+          cleanupMediaAndPeer();
+          return;
+        }
+
+        await sendSignal(peer.id, "call-offer", callType, offer, currentCallId);
+
+        if (!isStillActive()) {
+          return;
+        }
 
         // Auto-cancel after 45s if unanswered
         callTimeoutRef.current = setTimeout(() => {
-          const currentState = useCallStore.getState().callState;
-          if (currentState === "calling") {
-            sendSignal(peer.id, "call-end", callType);
-            logCallMessage(peer, callType, 0, "missed");
+          const latest = useCallStore.getState();
+          if (latest.callState === "calling" && latest.callId === currentCallId) {
+            if (currentCallId) {
+              endedCallIdsRef.current.add(currentCallId);
+            }
+            sendSignal(peer.id, "call-end", callType, undefined, currentCallId);
+            if (latest.isCaller) {
+              logCallMessage(peer, callType, 0, "missed");
+            }
             toast.info("No answer");
             cleanupMediaAndPeer();
             resetCall();
           }
         }, 45000);
       } catch {
+        if (!isStillActive()) return;
         toast.error(
           callType === "video"
             ? "Could not access camera or microphone"
@@ -313,11 +338,20 @@ export function CallManager() {
       const state = useCallStore.getState();
 
       if (data.type === "call-offer") {
+        // Ignore offers for calls that have already ended/cancelled
+        if (data.callId && endedCallIdsRef.current.has(data.callId)) {
+          return;
+        }
+
         // Busy if already in another call
         if (state.callState !== "idle") {
-          sendSignal(data.senderId, "call-reject", data.callType || "audio", {
-            reason: "busy",
-          });
+          sendSignal(
+            data.senderId,
+            "call-reject",
+            data.callType || "audio",
+            { reason: "busy" },
+            data.callId
+          );
           return;
         }
 
@@ -334,7 +368,8 @@ export function CallManager() {
             profileImage: caller.profileImage ?? null,
           },
           data.callType === "video" ? "video" : "audio",
-          data.payload
+          data.payload,
+          data.callId
         );
 
         startRingtone();
@@ -348,6 +383,15 @@ export function CallManager() {
       }
 
       if (data.type === "call-answer") {
+        if (data.callId && state.callId && data.callId !== state.callId) {
+          return;
+        }
+        if (
+          state.callState !== "calling" ||
+          (state.callId && endedCallIdsRef.current.has(state.callId))
+        ) {
+          return;
+        }
         if (callTimeoutRef.current) {
           clearTimeout(callTimeoutRef.current);
           callTimeoutRef.current = null;
@@ -366,6 +410,9 @@ export function CallManager() {
       }
 
       if (data.type === "ice-candidate") {
+        if (data.callId && state.callId && data.callId !== state.callId) {
+          return;
+        }
         if (!data.payload) return;
         const pc = pcRef.current;
         if (pc && pc.remoteDescription) {
@@ -379,9 +426,15 @@ export function CallManager() {
       }
 
       if (data.type === "call-reject") {
+        if (data.callId) {
+          endedCallIdsRef.current.add(data.callId);
+        }
+        if (data.callId && state.callId && data.callId !== state.callId) {
+          return;
+        }
         const reason = data.payload?.reason;
         toast.info(reason === "busy" ? "User is busy on another call" : "Call declined");
-        if (state.peer) {
+        if (state.isCaller && state.peer) {
           logCallMessage(state.peer, data.callType || state.callType || "audio", 0, "declined");
         }
         cleanupMediaAndPeer();
@@ -390,13 +443,21 @@ export function CallManager() {
       }
 
       if (data.type === "call-end") {
-        if (state.callState !== "idle") {
+        if (data.callId) {
+          endedCallIdsRef.current.add(data.callId);
+        }
+        if (
+          state.callState !== "idle" &&
+          (!data.callId || !state.callId || data.callId === state.callId)
+        ) {
           toast.info("Call ended");
-          if (state.peer && state.callState === "connected" && state.callStartTime) {
-            const finalDur = Math.max(1, Math.floor((Date.now() - state.callStartTime) / 1000));
-            logCallMessage(state.peer, data.callType || state.callType || "audio", finalDur, "completed");
-          } else if (state.peer && state.callState === "calling") {
-            logCallMessage(state.peer, data.callType || state.callType || "audio", 0, "missed");
+          if (state.isCaller && state.peer) {
+            if (state.callState === "connected" && state.callStartTime) {
+              const finalDur = Math.max(1, Math.floor((Date.now() - state.callStartTime) / 1000));
+              logCallMessage(state.peer, data.callType || state.callType || "audio", finalDur, "completed");
+            } else if (state.callState === "calling") {
+              logCallMessage(state.peer, data.callType || state.callType || "audio", 0, "missed");
+            }
           }
           cleanupMediaAndPeer();
           resetCall();
@@ -441,7 +502,13 @@ export function CallManager() {
   }, [callState, callStartTime]);
 
   const handleAcceptCall = async () => {
+    const activeCallId = useCallStore.getState().callId;
     if (!peer || !incomingOffer) return;
+    if (activeCallId && endedCallIdsRef.current.has(activeCallId)) {
+      cleanupMediaAndPeer();
+      resetCall();
+      return;
+    }
     stopRingtone();
 
     try {
@@ -449,6 +516,16 @@ export function CallManager() {
         audio: true,
         video: callType === "video",
       });
+
+      const latest = useCallStore.getState();
+      if (
+        latest.callState !== "ringing" ||
+        latest.callId !== activeCallId ||
+        (activeCallId && endedCallIdsRef.current.has(activeCallId))
+      ) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
 
       localStreamRef.current = stream;
       const pc = createPeerConnection(peer.id, callType);
@@ -460,7 +537,17 @@ export function CallManager() {
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
 
-      await sendSignal(peer.id, "call-answer", callType, answer);
+      const postAnswerState = useCallStore.getState();
+      if (
+        postAnswerState.callState !== "ringing" ||
+        postAnswerState.callId !== activeCallId ||
+        (activeCallId && endedCallIdsRef.current.has(activeCallId))
+      ) {
+        cleanupMediaAndPeer();
+        return;
+      }
+
+      await sendSignal(peer.id, "call-answer", callType, answer, activeCallId);
       setConnected();
     } catch {
       toast.error(
@@ -468,28 +555,53 @@ export function CallManager() {
           ? "Could not access camera or microphone"
           : "Could not access microphone"
       );
-      sendSignal(peer.id, "call-reject", callType, { reason: "media-error" });
+      sendSignal(peer.id, "call-reject", callType, { reason: "media-error" }, activeCallId);
       cleanupMediaAndPeer();
       resetCall();
     }
   };
 
   const handleDeclineCall = () => {
-    if (peer) {
-      sendSignal(peer.id, "call-reject", callType, { reason: "declined" });
+    const currentState = useCallStore.getState();
+    if (currentState.callId) {
+      endedCallIdsRef.current.add(currentState.callId);
+    }
+    if (currentState.peer) {
+      sendSignal(
+        currentState.peer.id,
+        "call-reject",
+        currentState.callType,
+        { reason: "declined" },
+        currentState.callId
+      );
     }
     cleanupMediaAndPeer();
     resetCall();
   };
 
   const handleEndCall = () => {
-    if (peer) {
-      sendSignal(peer.id, "call-end", callType);
-      if (callState === "connected" && callStartTime) {
-        const finalDur = Math.max(1, Math.floor((Date.now() - callStartTime) / 1000));
-        logCallMessage(peer, callType, finalDur, "completed");
-      } else if (callState === "calling") {
-        logCallMessage(peer, callType, 0, "missed");
+    const currentState = useCallStore.getState();
+    if (currentState.callId) {
+      endedCallIdsRef.current.add(currentState.callId);
+    }
+    if (currentState.peer) {
+      sendSignal(
+        currentState.peer.id,
+        "call-end",
+        currentState.callType,
+        undefined,
+        currentState.callId
+      );
+      if (currentState.isCaller) {
+        if (currentState.callState === "connected" && currentState.callStartTime) {
+          const finalDur = Math.max(
+            1,
+            Math.floor((Date.now() - currentState.callStartTime) / 1000)
+          );
+          logCallMessage(currentState.peer, currentState.callType, finalDur, "completed");
+        } else if (currentState.callState === "calling") {
+          logCallMessage(currentState.peer, currentState.callType, 0, "missed");
+        }
       }
     }
     cleanupMediaAndPeer();
