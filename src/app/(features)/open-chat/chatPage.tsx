@@ -105,7 +105,7 @@ export default function ChatPage() {
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [editingMsg, setEditingMsg] = useState<Message | null>(null);
   const [confirmDeleteMsg, setConfirmDeleteMsg] = useState<Message | null>(null);
-  const [activeMenuMsgId, setActiveMenuMsgId] = useState<string | null>(null);
+  const [selectedMsgForOptions, setSelectedMsgForOptions] = useState<Message | null>(null);
   const [swipedMsgId, setSwipedMsgId] = useState<string | null>(null);
   const [swipeOffset, setSwipeOffset] = useState<{ [id: string]: number }>({});
   const swipeStartX = useRef<number>(0);
@@ -512,7 +512,7 @@ export default function ChatPage() {
     const msgId = confirmDeleteMsg.id || confirmDeleteMsg._id;
     setConfirmDeleteMsg(null);
     setSwipedMsgId(null);
-    setActiveMenuMsgId(null);
+    setSelectedMsgForOptions(null);
     setSwipeOffset({});
 
     try {
@@ -745,7 +745,7 @@ export default function ChatPage() {
       <div
         onClick={() => {
           setSwipedMsgId(null);
-          setActiveMenuMsgId(null);
+          setSelectedMsgForOptions(null);
         }}
         className={`flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-6 py-3 space-y-4 relative ${
           !chatWallpaper ? "bg-slate-50/60 dark:bg-slate-950/40" : ""
@@ -886,14 +886,14 @@ export default function ChatPage() {
                         if (isRevealed) setSwipedMsgId(null);
                       }}
                     >
-                      {/* Dropdown Arrow Menu for larger screens (laptops/desktops) on incoming messages */}
-                      {!isMine && !isDeleted && (
-                        <div className="relative shrink-0 hidden sm:block order-last">
+                      {/* Options Button for larger screens (laptop/desktop) — opens centered inline modal */}
+                      {!isDeleted && (
+                        <div className={`shrink-0 hidden sm:block self-center ${isMine ? "order-first" : "order-last"}`}>
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setActiveMenuMsgId((prev) => (prev === msgId ? null : msgId));
+                              setSelectedMsgForOptions(chatItem);
                             }}
                             className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700/50 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                             aria-label="Message options"
@@ -901,99 +901,6 @@ export default function ChatPage() {
                           >
                             <ChevronDown className="w-3.5 h-3.5" />
                           </button>
-
-                          {activeMenuMsgId === msgId && (
-                            <div
-                              className="absolute left-0 top-full mt-1 w-36 rounded-2xl bg-white dark:bg-slate-800 shadow-xl border border-slate-200/80 dark:border-slate-700 py-1.5 z-30 animate-in fade-in zoom-in-95 duration-100"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveMenuMsgId(null);
-                                  setReplyingTo(chatItem);
-                                }}
-                                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-left cursor-pointer transition-colors"
-                              >
-                                <Reply className="w-3.5 h-3.5 text-indigo-500" />
-                                <span>Reply</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveMenuMsgId(null);
-                                  setConfirmDeleteMsg(chatItem);
-                                }}
-                                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-left cursor-pointer transition-colors"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                <span>Delete for me</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Dropdown Arrow Menu for larger screens (laptops/desktops) on outgoing messages */}
-                      {isMine && !isDeleted && (
-                        <div className="relative shrink-0 hidden sm:block order-first">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActiveMenuMsgId((prev) => (prev === msgId ? null : msgId));
-                            }}
-                            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700/50 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                            aria-label="Message options"
-                            title="Message options"
-                          >
-                            <ChevronDown className="w-3.5 h-3.5" />
-                          </button>
-
-                          {activeMenuMsgId === msgId && (
-                            <div
-                              className="absolute right-0 top-full mt-1 w-40 rounded-2xl bg-white dark:bg-slate-800 shadow-xl border border-slate-200/80 dark:border-slate-700 py-1.5 z-30 animate-in fade-in zoom-in-95 duration-100"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveMenuMsgId(null);
-                                  setReplyingTo(chatItem);
-                                }}
-                                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-left cursor-pointer transition-colors"
-                              >
-                                <Reply className="w-3.5 h-3.5 text-indigo-500" />
-                                <span>Reply</span>
-                              </button>
-
-                              {isEditable(chatItem, isMine) && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setActiveMenuMsgId(null);
-                                    handleStartEditing(chatItem);
-                                  }}
-                                  className="w-full flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-left cursor-pointer transition-colors"
-                                >
-                                  <Pencil className="w-3.5 h-3.5 text-amber-500" />
-                                  <span>Edit</span>
-                                </button>
-                              )}
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveMenuMsgId(null);
-                                  setConfirmDeleteMsg(chatItem);
-                                }}
-                                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-left cursor-pointer transition-colors"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                <span>Delete...</span>
-                              </button>
-                            </div>
-                          )}
                         </div>
                       )}
 
@@ -1641,7 +1548,7 @@ export default function ChatPage() {
             onClick={() => {
               setConfirmDeleteMsg(null);
               setSwipedMsgId(null);
-              setActiveMenuMsgId(null);
+              setSelectedMsgForOptions(null);
             }}
           >
             <div
@@ -1686,11 +1593,91 @@ export default function ChatPage() {
                   onClick={() => {
                     setConfirmDeleteMsg(null);
                     setSwipedMsgId(null);
-                    setActiveMenuMsgId(null);
+                    setSelectedMsgForOptions(null);
                   }}
                   className="w-full py-2 px-4 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 font-medium text-xs transition-colors cursor-pointer text-center"
                 >
                   Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Message Options Inline Modal / Action Sheet */}
+      {selectedMsgForOptions && (() => {
+        const msgIsMine = selectedMsgForOptions.senderId?.id === senderId;
+        const preview = selectedMsgForOptions.message?.trim() || (selectedMsgForOptions.attachments?.length ? "📎 Attachment" : "Message");
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+            onClick={() => setSelectedMsgForOptions(null)}
+          >
+            <div
+              className="w-full max-w-xs bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 animate-in fade-in zoom-in-95 duration-150"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div className="min-w-0 flex-1">
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Message Options
+                  </h4>
+                  <p className="text-xs text-slate-400 truncate mt-0.5">
+                    {preview}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedMsgForOptions(null)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer shrink-0"
+                  aria-label="Close options"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedMsgForOptions;
+                    setSelectedMsgForOptions(null);
+                    setReplyingTo(target);
+                  }}
+                  className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer text-left"
+                >
+                  <Reply className="w-4 h-4 text-indigo-500" />
+                  <span>Reply</span>
+                </button>
+
+                {msgIsMine && isEditable(selectedMsgForOptions, true) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = selectedMsgForOptions;
+                      setSelectedMsgForOptions(null);
+                      handleStartEditing(target);
+                    }}
+                    className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/70 text-amber-700 dark:text-amber-400 text-xs font-semibold transition-colors cursor-pointer text-left"
+                  >
+                    <Pencil className="w-4 h-4 text-amber-500" />
+                    <span>Edit Message</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedMsgForOptions;
+                    setSelectedMsgForOptions(null);
+                    setConfirmDeleteMsg(target);
+                  }}
+                  className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-950/70 text-red-600 dark:text-red-400 text-xs font-semibold transition-colors cursor-pointer text-left"
+                >
+                  <Trash2 className="w-4 h-4 text-red-500" />
+                  <span>{msgIsMine ? "Delete Message" : "Delete for Me"}</span>
                 </button>
               </div>
             </div>
