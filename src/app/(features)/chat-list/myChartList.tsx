@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAuthStore } from "@/stores/authStore";
+import { useChatStore } from "@/stores/useChatStore";
 import {
   Search,
   X,
@@ -248,17 +249,51 @@ const ChatList = ({ chatLists: initialChatLists, onChatOpen }: ChatListProps) =>
 
   const handleConfirmDelete = async () => {
     if (!confirmDeleteChat) return;
+    const targetChat = confirmDeleteChat;
+    const targetChatId = targetChat.id;
     const participantId = String(
-      confirmDeleteChat.participant?.id || (confirmDeleteChat.participant as any)?._id || ""
+      targetChat.participant?.id || (targetChat.participant as any)?._id || ""
     );
-    setDeletingChatId(confirmDeleteChat.id);
+
+    setDeletingChatId(targetChatId);
     setConfirmDeleteChat(null);
     setSwipedChatId(null);
+
+    const previousLists = chatLists;
+    const filterFn = (list: IChatList[]) =>
+      list.filter(
+        (c) =>
+          c.id !== targetChatId &&
+          String(c.participant?.id || (c.participant as any)?._id || "") !==
+            participantId
+      );
+
+    // Optimistically remove from both local state and global Zustand store immediately
+    const updatedLists = filterFn(previousLists);
+    setChatLists(updatedLists);
+    const { setChatLists: setStoreChatLists, setTotalUnreadCount } =
+      useChatStore.getState();
+    setStoreChatLists((prev) => {
+      const next = filterFn(prev);
+      const total = next.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
+      setTotalUnreadCount(total);
+      document.title = total > 0 ? `(${total}) ConnectUs` : "ConnectUs";
+      return next;
+    });
+
     try {
       await api.delete(`/api/users/chat-list?withUserId=${participantId}`);
-      setChatLists((prev) => prev.filter((c) => c.id !== confirmDeleteChat.id));
       toast.success("Conversation deleted");
     } catch {
+      // Revert optimistic removal on failure
+      setChatLists(previousLists);
+      setStoreChatLists(previousLists);
+      const total = previousLists.reduce(
+        (sum, c) => sum + (c.unreadCount || 0),
+        0
+      );
+      setTotalUnreadCount(total);
+      document.title = total > 0 ? `(${total}) ConnectUs` : "ConnectUs";
       toast.error("Failed to delete conversation");
     } finally {
       setDeletingChatId(null);
@@ -400,8 +435,9 @@ const ChatList = ({ chatLists: initialChatLists, onChatOpen }: ChatListProps) =>
             {filteredChats.map((chat) => {
               const initials =
                 `${chat.participant.firstName?.[0] || ""}${chat.participant.lastName?.[0] || ""}`.toUpperCase();
-              const previewText =
-                chat.lastMessage?.message?.trim() || "📎 Attachment";
+              const previewText = (chat.lastMessage as any)?.isDeleted
+                ? "This message was deleted"
+                : chat.lastMessage?.message?.trim() || "📎 Attachment";
               const isSentByMe =
                 !!currentUserId &&
                 String(chat.lastMessage?.senderId) === String(currentUserId);

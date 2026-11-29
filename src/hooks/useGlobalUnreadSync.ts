@@ -165,6 +165,24 @@ export function useGlobalUnreadSync(userId: string | null | undefined, enabled: 
       refreshCount();
     });
 
+    // Whenever this user removes a conversation from their chat list
+    channel.bind("chat-list-removed", (data: { chatId?: string; withUserId?: string }) => {
+      setChatLists((prev) => {
+        const nextList = prev.filter(
+          (chat) =>
+            chat.id !== data?.chatId &&
+            getParticipantId(chat.participant) !== String(data?.withUserId || "")
+        );
+        const newTotal = nextList.reduce(
+          (sum, c) => sum + (c.unreadCount || 0),
+          0
+        );
+        setTotalUnreadCount(newTotal);
+        document.title = newTotal > 0 ? `(${newTotal}) ConnectUs` : "ConnectUs";
+        return nextList;
+      });
+    });
+
     // Whenever this user marks messages as read
     channel.bind("chat-read", (data: { senderId: string }) => {
       if (data?.senderId) {

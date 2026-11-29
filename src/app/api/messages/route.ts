@@ -119,8 +119,12 @@ export async function POST(req: Request) {
       },
       {
         $set: { userA, userB, lastMessage: saved._id },
-        // Remove sender from deletedFor so conversation reappears for them
-        $pull: { deletedFor: new mongoose.Types.ObjectId(senderId.toString()) },
+        // Remove both sender and receiver from deletedFor so conversation reappears for both
+        $pull: {
+          deletedFor: {
+            $in: [senderObjId, receiverObjId],
+          },
+        },
       },
       { upsert: true, new: true, strict: false }
     )

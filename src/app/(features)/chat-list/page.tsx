@@ -9,7 +9,7 @@ import Loader from "@/components/loader";
 import { useChatStore } from "@/stores/useChatStore";
 
 const ChatPage = () => {
-  const { chatLists, setChatLists } = useChatStore();
+  const { chatLists, setChatLists, setTotalUnreadCount } = useChatStore();
   const [loading, setLoading] = useState(chatLists.length === 0);
   const router = useRouter();
 
@@ -25,22 +25,29 @@ const ChatPage = () => {
       return;
     }
 
-    // Initial fetch if store doesn't have chat lists yet
-    if (chatLists.length === 0) {
-      api
-        .get(`/api/users/chat-list?t=${Date.now()}`)
-        .then((res) => {
-          if (res.data.success && Array.isArray(res.data.data)) {
-            setChatLists(res.data.data);
-          }
-        })
-        .finally(() => {
-          setLoading(false);
-        });
-    } else {
+    // Always sync latest chat list on mount; only show loader if store is empty
+    const hasCached = useChatStore.getState().chatLists.length > 0;
+    if (hasCached) {
       setLoading(false);
     }
-  }, [router, setChatLists, chatLists.length]);
+
+    api
+      .get(`/api/users/chat-list?t=${Date.now()}`)
+      .then((res) => {
+        if (res.data.success && Array.isArray(res.data.data)) {
+          setChatLists(res.data.data);
+          const total = res.data.data.reduce(
+            (sum: number, c: any) => sum + (c.unreadCount || 0),
+            0
+          );
+          setTotalUnreadCount(total);
+          document.title = total > 0 ? `(${total}) ConnectUs` : "ConnectUs";
+        }
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [router, setChatLists, setTotalUnreadCount]);
 
   return loading ? (
     <Loader type="chat-list" />

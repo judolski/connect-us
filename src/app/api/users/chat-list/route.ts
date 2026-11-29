@@ -5,6 +5,15 @@ import { ResponseBody } from "@/utils/apiResponse";
 import { extractUserInfoFromToken } from "@/utils/auth";
 import mongoose from "mongoose";
 import { NextResponse } from "next/server";
+import Pusher from "pusher";
+
+const pusher = new Pusher({
+  appId: process.env.PUSHER_APP_ID!,
+  key: process.env.NEXT_PUBLIC_PUSHER_KEY!,
+  secret: process.env.PUSHER_SECRET!,
+  cluster: process.env.NEXT_PUBLIC_PUSHER_CLUSTER!,
+  useTLS: true,
+});
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -35,7 +44,7 @@ export async function GET(req: Request) {
       })
       .populate({
         path: "lastMessage",
-        select: "message isRead isDelivered senderId createdAt -__v",
+        select: "message isRead isDelivered isDeleted senderId createdAt -__v",
       });
 
     const formattedChatList = await Promise.all(
@@ -74,6 +83,7 @@ export async function GET(req: Request) {
               receiverId: myObjectId,
               isRead: false,
               isDeleted: { $ne: true },
+              deletedFor: { $ne: myObjectId },
             })
           : 0;
 
@@ -156,6 +166,14 @@ export async function DELETE(req: Request) {
       { _id: chatEntry._id },
       { $addToSet: { deletedFor: myObjectId } }
     );
+
+    // Notify current user's active sessions/tabs in real time
+    await pusher
+      .trigger(`private-chat-${myIdStr}`, "chat-list-removed", {
+        chatId: chatEntry._id.toString(),
+        withUserId,
+      })
+      .catch(() => {});
 
     return NextResponse.json(
       ResponseBody(statusCodes.OK, { deleted: true })
