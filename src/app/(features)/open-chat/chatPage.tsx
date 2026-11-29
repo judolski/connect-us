@@ -758,9 +758,9 @@ export default function ChatPage() {
                     {/* Swipe indicator / button: Delete (revealed on swiping left for own messages) */}
                     {isMine && !isDeleted && (
                       <div
-                        className={`absolute inset-y-0 right-0 flex items-center justify-center transition-all ${
-                          isRevealed ? "w-16 opacity-100" : "w-0 opacity-0 pointer-events-none"
-                        } bg-red-500 rounded-2xl my-0.5`}
+                        className={`absolute inset-y-0 right-1 flex items-center justify-center transition-all ${
+                          isRevealed ? "w-12 opacity-100" : "w-0 opacity-0 pointer-events-none"
+                        }`}
                       >
                         <button
                           type="button"
@@ -768,11 +768,11 @@ export default function ChatPage() {
                             e.stopPropagation();
                             setConfirmDeleteMsg(chatItem);
                           }}
-                          className="flex flex-col items-center justify-center text-white px-2 py-1 w-full h-full cursor-pointer"
+                          className="flex items-center justify-center text-red-500 hover:text-red-600 dark:text-red-400 p-2 cursor-pointer transition-transform hover:scale-110 active:scale-95"
                           aria-label="Delete message"
+                          title="Delete message"
                         >
-                          <Trash2 className="w-4 h-4" />
-                          <span className="text-[10px] font-semibold mt-0.5">Delete</span>
+                          <Trash2 className="w-5 h-5" />
                         </button>
                       </div>
                     )}
@@ -783,7 +783,7 @@ export default function ChatPage() {
                         currentDragX !== 0
                           ? ""
                           : isRevealed
-                          ? "-translate-x-16 duration-200"
+                          ? "-translate-x-12 duration-200"
                           : "translate-x-0 duration-200"
                       } ${isMine ? "justify-end" : "justify-start"}`}
                       style={
