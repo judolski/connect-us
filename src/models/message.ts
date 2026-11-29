@@ -34,6 +34,14 @@ const MessageSchema = new mongoose.Schema(
       ref: "Message",
       default: null,
     },
+    isEdited: {
+      type: Boolean,
+      default: false,
+    },
+    editedAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } }
 );

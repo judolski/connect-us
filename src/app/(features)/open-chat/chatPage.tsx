@@ -30,6 +30,7 @@ import {
   Trash2,
   Reply,
   CornerDownRight,
+  Pencil,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import { useCallStore } from "@/stores/useCallStore";
@@ -93,12 +94,14 @@ export default function ChatPage() {
     updateReadStatus,
     updateDeliveredStatus,
     deleteMessage,
+    updateMessage,
     socketId,
     setSocketId,
   } = useChatStore();
 
-  // Reply and Delete state
+  // Reply, Delete, and Edit state
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
+  const [editingMsg, setEditingMsg] = useState<Message | null>(null);
   const [confirmDeleteMsg, setConfirmDeleteMsg] = useState<Message | null>(null);
   const [swipedMsgId, setSwipedMsgId] = useState<string | null>(null);
   const [swipeOffset, setSwipeOffset] = useState<{ [id: string]: number }>({});
@@ -290,6 +293,12 @@ export default function ChatPage() {
       }
     });
 
+    channel.bind("message-edited", (updatedMsg: Message) => {
+      if (updatedMsg) {
+        updateMessage(updatedMsg);
+      }
+    });
+
     channel.bind("user-typing", (data: { userId: string }) => {
       if (String(data.userId) === targetReceiverId) {
         setIsReceiverTyping(true);
@@ -443,6 +452,45 @@ export default function ChatPage() {
       }
     } catch {
       addMessage({ ...tempChart, id: "failed" } as unknown as Message);
+    }
+  };
+
+  const isEditable = (msgItem: Message, isMine: boolean): boolean => {
+    if (!isMine || msgItem.isDeleted || msgItem.isRead) return false;
+    if (msgItem.message?.startsWith("📞 ")) return false;
+    if (!msgItem.createdAt) return false;
+    const diffMs = Date.now() - new Date(msgItem.createdAt).getTime();
+    return diffMs <= 3 * 60 * 1000; // within 3 minutes
+  };
+
+  const handleStartEditing = (msgItem: Message) => {
+    setEditingMsg(msgItem);
+    setText(msgItem.message || "");
+    setReplyingTo(null);
+    setSwipedMsgId(null);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingMsg) return;
+    const trimmed = message.trim();
+    if (!trimmed) {
+      toast.error("Message cannot be empty");
+      return;
+    }
+    const msgId = editingMsg.id || editingMsg._id;
+    try {
+      const res = await api.patch(`/api/messages/${msgId}`, { message: trimmed });
+      if (res.data?.success) {
+        updateMessage(res.data.data);
+        setEditingMsg(null);
+        setText("");
+        toast.success("Message edited");
+      } else {
+        toast.error(res.data?.message || "Failed to edit message");
+      }
+    } catch (err: any) {
+      const errMsg = err?.response?.data?.message || "Failed to edit message";
+      toast.error(errMsg);
     }
   };
 
@@ -755,24 +803,42 @@ export default function ChatPage() {
                       </div>
                     </div>
 
-                    {/* Swipe indicator / button: Delete (revealed on swiping left for own messages) */}
+                    {/* Swipe indicator / button: Edit & Delete (revealed on swiping left for own messages) */}
                     {isMine && !isDeleted && (
                       <div
-                        className={`absolute inset-y-0 right-1 flex items-center justify-center transition-all ${
-                          isRevealed ? "w-12 opacity-100" : "w-0 opacity-0 pointer-events-none"
+                        className={`absolute inset-y-0 right-1 flex items-center justify-center gap-1 transition-all ${
+                          isRevealed
+                            ? isEditable(chatItem, isMine)
+                              ? "w-20 opacity-100"
+                              : "w-10 opacity-100"
+                            : "w-0 opacity-0 pointer-events-none"
                         }`}
                       >
+                        {isEditable(chatItem, isMine) && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleStartEditing(chatItem);
+                            }}
+                            className="flex items-center justify-center text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 p-1.5 cursor-pointer transition-transform hover:scale-110 active:scale-95"
+                            aria-label="Edit message"
+                            title="Edit message"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setConfirmDeleteMsg(chatItem);
                           }}
-                          className="flex items-center justify-center text-red-500 hover:text-red-600 dark:text-red-400 p-2 cursor-pointer transition-transform hover:scale-110 active:scale-95"
+                          className="flex items-center justify-center text-red-500 hover:text-red-600 dark:text-red-400 p-1.5 cursor-pointer transition-transform hover:scale-110 active:scale-95"
                           aria-label="Delete message"
                           title="Delete message"
                         >
-                          <Trash2 className="w-5 h-5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     )}
@@ -783,7 +849,9 @@ export default function ChatPage() {
                         currentDragX !== 0
                           ? ""
                           : isRevealed
-                          ? "-translate-x-12 duration-200"
+                          ? isEditable(chatItem, isMine)
+                            ? "-translate-x-20 duration-200"
+                            : "-translate-x-10 duration-200"
                           : "translate-x-0 duration-200"
                       } ${isMine ? "justify-end" : "justify-start"}`}
                       style={
@@ -943,6 +1011,15 @@ export default function ChatPage() {
                             }`}
                           >
                             <span>{formatDateTime(createdAt!)}</span>
+                            {chatItem.isEdited && (
+                              <span
+                                className={`text-[9px] ${
+                                  isMine ? "text-indigo-200" : "text-slate-400"
+                                }`}
+                              >
+                                (edited)
+                              </span>
+                            )}
                             {isMine && !text?.startsWith("📞 ") && !isDeleted && (
                               <span>
                                 {id ? (
@@ -1050,8 +1127,36 @@ export default function ChatPage() {
         </div>
       ) : (
         <div className="shrink-0 flex flex-col border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 pb-safe">
+          {/* Editing Message Banner */}
+          {editingMsg && (
+            <div className="px-3.5 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200/70 dark:border-amber-800/60 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1 border-l-4 border-amber-500 pl-2.5 py-0.5">
+                <Pencil className="w-4 h-4 text-amber-500 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+                    Editing message
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    {editingMsg.message}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingMsg(null);
+                  setText("");
+                }}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-amber-100/60 dark:hover:bg-amber-900/40 cursor-pointer"
+                aria-label="Cancel editing"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {/* WhatsApp-style Reply Preview Bar */}
-          {replyingTo && (
+          {replyingTo && !editingMsg && (
             <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0 flex-1 border-l-4 border-indigo-500 pl-2.5 py-0.5">
                 <Reply className="w-4 h-4 text-indigo-500 shrink-0" />
@@ -1088,42 +1193,49 @@ export default function ChatPage() {
                 }
               }}
             />
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading}
-              className="p-2.5 shrink-0 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer disabled:opacity-50"
-              aria-label="Attach file"
-              title="Attach image or file"
-            >
-              <Paperclip className="w-5 h-5" />
-            </button>
+            {!editingMsg && (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploading}
+                className="p-2.5 shrink-0 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer disabled:opacity-50"
+                aria-label="Attach file"
+                title="Attach image or file"
+              >
+                <Paperclip className="w-5 h-5" />
+              </button>
+            )}
 
             <input
               value={message}
               onChange={(e) => {
                 setText(e.target.value);
-                if (e.target.value.trim()) handleTyping();
+                if (e.target.value.trim() && !editingMsg) handleTyping();
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
-                  sendMessage();
+                  if (editingMsg) {
+                    handleSaveEdit();
+                  } else {
+                    sendMessage();
+                  }
                 }
               }}
-              placeholder="Write a message..."
+              placeholder={editingMsg ? "Edit your message..." : "Write a message..."}
               className="flex-1 min-w-0 px-3.5 sm:px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-base sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
             />
 
             <button
               type="button"
-              onClick={sendMessage}
+              onClick={editingMsg ? handleSaveEdit : sendMessage}
               disabled={
                 isUploading ||
                 (!message.trim() && pendingAttachments.length === 0)
               }
               className="p-2.5 shrink-0 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white shadow-sm shadow-indigo-500/25 transition-all cursor-pointer"
-              aria-label="Send message"
+              aria-label={editingMsg ? "Save edit" : "Send message"}
+              title={editingMsg ? "Save edit" : "Send message"}
             >
               <Send className="w-4 h-4" />
             </button>

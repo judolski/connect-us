@@ -10,6 +10,7 @@ interface ChatState {
   updateReadStatus: (messageIds: string[]) => void;
   updateDeliveredStatus: (messageIds: string[]) => void;
   deleteMessage: (messageId: string) => void;
+  updateMessage: (updatedMsg: Message) => void;
 
   chatLists: IChatList[];
   setChatLists: (
@@ -108,6 +109,20 @@ export const useChatStore = create<ChatState>((set) => ({
         chats: group.chats.map((chat) =>
           chat.id === messageId || chat._id === messageId
             ? { ...chat, isDeleted: true, message: "", attachments: [] }
+            : chat
+        ),
+      }));
+      return { messages: updatedMessages };
+    });
+  },
+  updateMessage: (updatedMsg: Message) => {
+    set((state) => {
+      const targetId = updatedMsg.id || updatedMsg._id;
+      const updatedMessages = state.messages.map((group) => ({
+        ...group,
+        chats: group.chats.map((chat) =>
+          chat.id === targetId || chat._id === targetId
+            ? { ...chat, ...updatedMsg }
             : chat
         ),
       }));
