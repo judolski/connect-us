@@ -28,11 +28,14 @@ export async function GET(req: Request) {
     const userInfo = await extractUserInfoFromToken(req);
     const { id } = userInfo;
     const UserA = id;
+    const userAObjectId = new mongoose.Types.ObjectId(String(UserA));
     const response: ResponseModel[] = await Message.find({
       $or: [
         { senderId: UserA, receiverId: userB },
         { senderId: userB, receiverId: UserA },
       ],
+      // Exclude messages deleted for current user
+      deletedFor: { $ne: userAObjectId },
     })
       .sort({ createdAt: 1 })
       .populate({ path: "senderId", select: "-__v -password" })

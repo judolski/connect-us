@@ -24,6 +24,7 @@ export async function DELETE(
   try {
     const userInfo = await extractUserInfoFromToken(req);
     const { id: currentUserId } = userInfo;
+    const currentUserObjId = new mongoose.Types.ObjectId(String(currentUserId));
 
     const { id: messageId } = await params;
     if (!messageId || !mongoose.Types.ObjectId.isValid(messageId)) {
@@ -33,6 +34,9 @@ export async function DELETE(
       );
     }
 
+    const { searchParams } = new URL(req.url);
+    const mode = searchParams.get("mode") || "everyone"; // "everyone" | "for_me"
+
     const msg = await Message.findById(messageId);
     if (!msg) {
       return NextResponse.json(
@@ -41,12 +45,52 @@ export async function DELETE(
       );
     }
 
-    // Only the sender can delete the message
     const msgSenderId = String(msg.senderId);
-    if (msgSenderId !== String(currentUserId)) {
+    const msgReceiverId = String(msg.receiverId);
+    const isSender = msgSenderId === String(currentUserId);
+    const isReceiver = msgReceiverId === String(currentUserId);
+
+    if (!isSender && !isReceiver) {
       return NextResponse.json(
-        ResponseBody(statusCodes.FORBIDDEN, null, "You can only delete your own messages"),
+        ResponseBody(statusCodes.FORBIDDEN, null, "Unauthorized"),
         { status: 403 }
+      );
+    }
+
+    if (mode === "for_me") {
+      // "Delete for me": add current user to msg.deletedFor
+      await Message.updateOne(
+        { _id: msg._id },
+        { $addToSet: { deletedFor: currentUserObjId } }
+      );
+
+      return NextResponse.json(
+        ResponseBody(statusCodes.OK, { messageId, mode: "for_me" })
+      );
+    }
+
+    // mode === "everyone"
+    // Only the sender can delete for everyone
+    if (!isSender) {
+      return NextResponse.json(
+        ResponseBody(statusCodes.FORBIDDEN, null, "Only the sender can delete for everyone"),
+        { status: 403 }
+      );
+    }
+
+    // Condition check for Delete for Everyone:
+    // "if the recipient has not read the message, delete for everyone will appear,
+    // but if the recipient has read the message and time is more than 2 mins, show only delete for me"
+    const diffMs = Date.now() - new Date(msg.createdAt).getTime();
+    const twoMinutesMs = 2 * 60 * 1000;
+    if (msg.isRead && diffMs > twoMinutesMs) {
+      return NextResponse.json(
+        ResponseBody(
+          statusCodes.BAD_REQUEST,
+          null,
+          "Cannot delete for everyone: message was read more than 2 minutes ago"
+        ),
+        { status: 400 }
       );
     }
 
@@ -57,15 +101,17 @@ export async function DELETE(
     await msg.save();
 
     // Notify both sides in real time via Pusher
-    const receiverId = String(msg.receiverId);
-    const sortedIds = [String(currentUserId), receiverId].sort();
+    const sortedIds = [String(currentUserId), msgReceiverId].sort();
     const channelName = `private-chat-${sortedIds[0]}-${sortedIds[1]}`;
 
     await pusher.trigger(channelName, "message-deleted", {
       messageId: messageId,
+      mode: "everyone",
     });
 
-    return NextResponse.json(ResponseBody(statusCodes.OK, { messageId }));
+    return NextResponse.json(
+      ResponseBody(statusCodes.OK, { messageId, mode: "everyone" })
+    );
   } catch (error) {
     console.error("DELETE /api/messages/[id] error:", error);
     return NextResponse.json(

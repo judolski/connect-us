@@ -28,6 +28,8 @@ const MessageSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Array of user IDs who deleted this message for themselves ("Delete for me")
+    deletedFor: [{ type: Schema.Types.ObjectId, ref: "User" }],
     // Reply-to: reference to the message being replied to
     replyTo: {
       type: Schema.Types.ObjectId,

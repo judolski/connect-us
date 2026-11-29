@@ -31,6 +31,7 @@ import {
   Reply,
   CornerDownRight,
   Pencil,
+  ChevronDown,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import { useCallStore } from "@/stores/useCallStore";
@@ -94,6 +95,7 @@ export default function ChatPage() {
     updateReadStatus,
     updateDeliveredStatus,
     deleteMessage,
+    removeMessage,
     updateMessage,
     socketId,
     setSocketId,
@@ -103,6 +105,7 @@ export default function ChatPage() {
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [editingMsg, setEditingMsg] = useState<Message | null>(null);
   const [confirmDeleteMsg, setConfirmDeleteMsg] = useState<Message | null>(null);
+  const [activeMenuMsgId, setActiveMenuMsgId] = useState<string | null>(null);
   const [swipedMsgId, setSwipedMsgId] = useState<string | null>(null);
   const [swipeOffset, setSwipeOffset] = useState<{ [id: string]: number }>({});
   const swipeStartX = useRef<number>(0);
@@ -494,23 +497,39 @@ export default function ChatPage() {
     }
   };
 
-  const handleDeleteMessage = async () => {
+  const canDeleteForEveryone = (msgItem: Message, isMine: boolean): boolean => {
+    if (!isMine || msgItem.isDeleted) return false;
+    // If the recipient has NOT read the message, delete for everyone is available
+    if (!msgItem.isRead) return true;
+    // If the recipient has read the message, but it has not exceeded 2 mins
+    if (!msgItem.createdAt) return false;
+    const diffMs = Date.now() - new Date(msgItem.createdAt).getTime();
+    return diffMs <= 2 * 60 * 1000;
+  };
+
+  const handleDeleteMessage = async (mode: "everyone" | "for_me") => {
     if (!confirmDeleteMsg) return;
     const msgId = confirmDeleteMsg.id || confirmDeleteMsg._id;
     setConfirmDeleteMsg(null);
     setSwipedMsgId(null);
+    setActiveMenuMsgId(null);
     setSwipeOffset({});
 
     try {
-      const res = await api.delete(`/api/messages/${msgId}`);
+      const res = await api.delete(`/api/messages/${msgId}?mode=${mode}`);
       if (res.data?.success) {
-        deleteMessage(msgId);
-        toast.success("Message deleted");
+        if (mode === "everyone") {
+          deleteMessage(msgId);
+          toast.success("Message deleted for everyone");
+        } else {
+          removeMessage(msgId);
+          toast.success("Message deleted for you");
+        }
       } else {
-        toast.error("Failed to delete message");
+        toast.error(res.data?.message || "Failed to delete message");
       }
-    } catch {
-      toast.error("Failed to delete message");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to delete message");
     }
   };
 
@@ -724,6 +743,10 @@ export default function ChatPage() {
 
       {/* Messages List */}
       <div
+        onClick={() => {
+          setSwipedMsgId(null);
+          setActiveMenuMsgId(null);
+        }}
         className={`flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-6 py-3 space-y-4 relative ${
           !chatWallpaper ? "bg-slate-50/60 dark:bg-slate-950/40" : ""
         }`}
@@ -845,7 +868,7 @@ export default function ChatPage() {
 
                     {/* Message Bubble Container with animated drag / slide */}
                     <div
-                      className={`flex w-full transition-transform ${
+                      className={`group flex w-full items-center gap-1 transition-transform ${
                         currentDragX !== 0
                           ? ""
                           : isRevealed
@@ -853,7 +876,7 @@ export default function ChatPage() {
                             ? "-translate-x-20 duration-200"
                             : "-translate-x-10 duration-200"
                           : "translate-x-0 duration-200"
-                      } ${isMine ? "justify-end" : "justify-start"}`}
+                      } ${isMine ? "justify-end flex-row" : "justify-start flex-row"}`}
                       style={
                         currentDragX !== 0
                           ? { transform: `translateX(${currentDragX}px)` }
@@ -863,6 +886,117 @@ export default function ChatPage() {
                         if (isRevealed) setSwipedMsgId(null);
                       }}
                     >
+                      {/* Dropdown Arrow Menu for larger screens (laptops/desktops) on incoming messages */}
+                      {!isMine && !isDeleted && (
+                        <div className="relative shrink-0 hidden sm:block order-last">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveMenuMsgId((prev) => (prev === msgId ? null : msgId));
+                            }}
+                            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700/50 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                            aria-label="Message options"
+                            title="Message options"
+                          >
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          </button>
+
+                          {activeMenuMsgId === msgId && (
+                            <div
+                              className="absolute left-0 top-full mt-1 w-36 rounded-2xl bg-white dark:bg-slate-800 shadow-xl border border-slate-200/80 dark:border-slate-700 py-1.5 z-30 animate-in fade-in zoom-in-95 duration-100"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveMenuMsgId(null);
+                                  setReplyingTo(chatItem);
+                                }}
+                                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-left cursor-pointer transition-colors"
+                              >
+                                <Reply className="w-3.5 h-3.5 text-indigo-500" />
+                                <span>Reply</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveMenuMsgId(null);
+                                  setConfirmDeleteMsg(chatItem);
+                                }}
+                                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-left cursor-pointer transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Delete for me</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Dropdown Arrow Menu for larger screens (laptops/desktops) on outgoing messages */}
+                      {isMine && !isDeleted && (
+                        <div className="relative shrink-0 hidden sm:block order-first">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveMenuMsgId((prev) => (prev === msgId ? null : msgId));
+                            }}
+                            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700/50 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                            aria-label="Message options"
+                            title="Message options"
+                          >
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          </button>
+
+                          {activeMenuMsgId === msgId && (
+                            <div
+                              className="absolute right-0 top-full mt-1 w-40 rounded-2xl bg-white dark:bg-slate-800 shadow-xl border border-slate-200/80 dark:border-slate-700 py-1.5 z-30 animate-in fade-in zoom-in-95 duration-100"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveMenuMsgId(null);
+                                  setReplyingTo(chatItem);
+                                }}
+                                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-left cursor-pointer transition-colors"
+                              >
+                                <Reply className="w-3.5 h-3.5 text-indigo-500" />
+                                <span>Reply</span>
+                              </button>
+
+                              {isEditable(chatItem, isMine) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuMsgId(null);
+                                    handleStartEditing(chatItem);
+                                  }}
+                                  className="w-full flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-left cursor-pointer transition-colors"
+                                >
+                                  <Pencil className="w-3.5 h-3.5 text-amber-500" />
+                                  <span>Edit</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveMenuMsgId(null);
+                                  setConfirmDeleteMsg(chatItem);
+                                }}
+                                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-left cursor-pointer transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Delete...</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
                       <div
                         className={`max-w-[85%] sm:max-w-[70%] lg:max-w-[60%] min-w-0 flex flex-col ${
                           isMine ? "items-end" : "items-start"
@@ -1496,52 +1630,73 @@ export default function ChatPage() {
         </div>
       )}
 
-      {/* Delete Message Confirmation Modal */}
-      {confirmDeleteMsg && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4"
-          onClick={() => {
-            setConfirmDeleteMsg(null);
-            setSwipedMsgId(null);
-          }}
-        >
+      {/* Delete Message Confirmation Modal (Delete for Everyone vs Delete for Me) */}
+      {confirmDeleteMsg && (() => {
+        const isMine = confirmDeleteMsg.senderId?.id === senderId;
+        const allowEveryone = canDeleteForEveryone(confirmDeleteMsg, isMine);
+
+        return (
           <div
-            className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-700 p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4"
+            onClick={() => {
+              setConfirmDeleteMsg(null);
+              setSwipedMsgId(null);
+              setActiveMenuMsgId(null);
+            }}
           >
-            <div className="flex flex-col items-center text-center space-y-2">
-              <div className="w-14 h-14 rounded-2xl bg-red-100 dark:bg-red-950/60 text-red-500 flex items-center justify-center">
-                <Trash2 className="w-7 h-7" />
+            <div
+              className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-700 p-6 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex flex-col items-center text-center space-y-2">
+                <div className="w-14 h-14 rounded-2xl bg-red-100 dark:bg-red-950/60 text-red-500 flex items-center justify-center">
+                  <Trash2 className="w-7 h-7" />
+                </div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Delete Message?
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {allowEveryone
+                    ? "Choose whether to delete this message for everyone or only for yourself."
+                    : "This message will be removed from your chat. Other participants can still see it."}
+                </p>
               </div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Delete Message?
-              </h3>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                This message will be deleted for everyone in this conversation.
-              </p>
-            </div>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmDeleteMsg(null);
-                  setSwipedMsgId(null);
-                }}
-                className="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold text-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteMessage}
-                className="flex-1 py-2.5 rounded-xl bg-red-500 hover:bg-red-600 text-white font-semibold text-sm transition-colors cursor-pointer"
-              >
-                Delete for Everyone
-              </button>
+
+              <div className="flex flex-col gap-2 pt-2">
+                {allowEveryone && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteMessage("everyone")}
+                    className="w-full py-2.5 px-4 rounded-xl bg-red-500 hover:bg-red-600 text-white font-semibold text-xs transition-colors cursor-pointer shadow-sm"
+                  >
+                    Delete for Everyone
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => handleDeleteMessage("for_me")}
+                  className="w-full py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-xs transition-colors cursor-pointer"
+                >
+                  Delete for Me
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDeleteMsg(null);
+                    setSwipedMsgId(null);
+                    setActiveMenuMsgId(null);
+                  }}
+                  className="w-full py-2 px-4 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 font-medium text-xs transition-colors cursor-pointer text-center"
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

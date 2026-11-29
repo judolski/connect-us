@@ -20,6 +20,7 @@ import {
   Bell,
   Contact,
   Trash2,
+  ChevronDown,
 } from "lucide-react";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { registerWebPush } from "@/hooks/useGlobalUnreadSync";
@@ -62,8 +63,9 @@ const ChatList = ({ chatLists: initialChatLists, onChatOpen }: ChatListProps) =>
   const [enablingNotifs, setEnablingNotifs] = useState<boolean>(false);
   const [supportsDeviceContacts, setSupportsDeviceContacts] = useState<boolean>(false);
 
-  // ── Swipe-to-delete state ───────────────────────────────────────────────
+  // ── Swipe-to-delete & Dropdown Menu state ──────────────────────────────
   const [swipedChatId, setSwipedChatId] = useState<string | null>(null);
+  const [activeMenuChatId, setActiveMenuChatId] = useState<string | null>(null);
   const [confirmDeleteChat, setConfirmDeleteChat] = useState<IChatList | null>(null);
   const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
 
@@ -277,7 +279,10 @@ const ChatList = ({ chatLists: initialChatLists, onChatOpen }: ChatListProps) =>
   return (
     <div
       className="flex flex-col flex-1 min-h-0 bg-white dark:bg-slate-900"
-      onClick={() => setSwipedChatId(null)}
+      onClick={() => {
+        setSwipedChatId(null);
+        setActiveMenuChatId(null);
+      }}
     >
       {/* Header */}
       <header className="shrink-0 px-4 sm:px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
@@ -545,6 +550,98 @@ const ChatList = ({ chatLists: initialChatLists, onChatOpen }: ChatListProps) =>
                               </span>
                             )}
                           </div>
+                        </div>
+
+                        {/* Dropdown Arrow Action Button (desktop / larger screens where swipe is unavailable) */}
+                        <div className="relative shrink-0 hidden sm:block">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveMenuChatId((prev) => (prev === chat.id ? null : chat.id));
+                            }}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                            aria-label="Chat options"
+                            title="Chat options"
+                          >
+                            <ChevronDown className="w-4 h-4" />
+                          </button>
+
+                          {/* Top-notch Dropdown Menu */}
+                          {activeMenuChatId === chat.id && (
+                            <div
+                              className="absolute right-0 top-full mt-1 w-44 rounded-2xl bg-white dark:bg-slate-800 shadow-xl border border-slate-200/80 dark:border-slate-700 py-1.5 z-30 animate-in fade-in zoom-in-95 duration-100"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveMenuChatId(null);
+                                  openChat(chat.participant);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-left cursor-pointer transition-colors"
+                              >
+                                <span>Open chat</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveMenuChatId(null);
+                                  setConfirmDeleteChat(chat);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-left cursor-pointer transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Delete chat</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Dropdown Arrow Action Button (desktop / larger screens where swipe is unavailable) */}
+                        <div className="relative shrink-0 hidden sm:block">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveMenuChatId((prev) => (prev === chat.id ? null : chat.id));
+                            }}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                            aria-label="Chat options"
+                            title="Chat options"
+                          >
+                            <ChevronDown className="w-4 h-4" />
+                          </button>
+
+                          {/* Top-notch Dropdown Menu */}
+                          {activeMenuChatId === chat.id && (
+                            <div
+                              className="absolute right-0 top-full mt-1 w-44 rounded-2xl bg-white dark:bg-slate-800 shadow-xl border border-slate-200/80 dark:border-slate-700 py-1.5 z-30 animate-in fade-in zoom-in-95 duration-100"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveMenuChatId(null);
+                                  openChat(chat.participant);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-left cursor-pointer transition-colors"
+                              >
+                                <span>Open chat</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveMenuChatId(null);
+                                  setConfirmDeleteChat(chat);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-left cursor-pointer transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Delete chat</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>

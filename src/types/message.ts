@@ -18,6 +18,7 @@ export type Message = {
   isDelivered?: boolean;
   isRead: boolean;
   isDeleted?: boolean;
+  deletedFor?: string[];
   isEdited?: boolean;
   editedAt?: string | null;
   replyTo?: Message | string | null;
