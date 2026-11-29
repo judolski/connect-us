@@ -1,7 +1,6 @@
 import { statusCodes } from "@/constants/error";
 import { connectToDatabase } from "@/lib/db";
 import { ChatList } from "@/models/chatList";
-import { Message } from "@/models/message";
 import { ResponseBody } from "@/utils/apiResponse";
 import { extractUserInfoFromToken } from "@/utils/auth";
 import mongoose from "mongoose";
@@ -19,16 +18,20 @@ export async function GET(req: Request) {
     const myIdStr = String(id);
     const myObjectId = new mongoose.Types.ObjectId(myIdStr);
 
+    const { Message } = await import("@/models/message");
+
     const chatList = await ChatList.find({
       $or: [{ userA: myObjectId }, { userB: myObjectId }],
+      // Only show conversations not deleted by this user
+      deletedFor: { $ne: myObjectId },
     })
       .populate({
         path: "userA",
-        select: "-isDeleted -__v",
+        select: "-__v",
       })
       .populate({
         path: "userB",
-        select: "-isDeleted -__v",
+        select: "-__v",
       })
       .populate({
         path: "lastMessage",
@@ -104,5 +107,64 @@ export async function GET(req: Request) {
   } catch (error) {
     console.log(error);
     return NextResponse.json(ResponseBody(statusCodes.INTERNAL_SERVER_ERROR));
+  }
+}
+
+/**
+ * DELETE /api/users/chat-list?withUserId=TARGET_USER_ID
+ * Soft-deletes a conversation for the current user only (adds their ID to deletedFor).
+ * The other party still sees the conversation.
+ */
+export async function DELETE(req: Request) {
+  await connectToDatabase();
+
+  try {
+    const userInfo = await extractUserInfoFromToken(req);
+    const { id } = userInfo;
+    const myIdStr = String(id);
+    const myObjectId = new mongoose.Types.ObjectId(myIdStr);
+
+    const { searchParams } = new URL(req.url);
+    const withUserId = searchParams.get("withUserId");
+
+    if (!withUserId || !mongoose.Types.ObjectId.isValid(withUserId)) {
+      return NextResponse.json(
+        ResponseBody(statusCodes.BAD_REQUEST, null, "withUserId is required"),
+        { status: 400 }
+      );
+    }
+
+    const withObjectId = new mongoose.Types.ObjectId(withUserId);
+
+    // Find the chat list entry between the two users (userA/userB is order-independent)
+    const chatEntry = await ChatList.findOne({
+      $or: [
+        { userA: myObjectId, userB: withObjectId },
+        { userA: withObjectId, userB: myObjectId },
+      ],
+    });
+
+    if (!chatEntry) {
+      return NextResponse.json(
+        ResponseBody(statusCodes.NOT_FOUND, null, "Conversation not found"),
+        { status: 404 }
+      );
+    }
+
+    // Add current user to deletedFor (if not already there)
+    await ChatList.updateOne(
+      { _id: chatEntry._id },
+      { $addToSet: { deletedFor: myObjectId } }
+    );
+
+    return NextResponse.json(
+      ResponseBody(statusCodes.OK, { deleted: true })
+    );
+  } catch (error) {
+    console.error("DELETE /api/users/chat-list error:", error);
+    return NextResponse.json(
+      ResponseBody(statusCodes.INTERNAL_SERVER_ERROR),
+      { status: 500 }
+    );
   }
 }

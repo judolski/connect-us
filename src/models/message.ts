@@ -28,18 +28,24 @@ const MessageSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Reply-to: reference to the message being replied to
+    replyTo: {
+      type: Schema.Types.ObjectId,
+      ref: "Message",
+      default: null,
+    },
   },
   { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } }
 );
 
-// Pre hooks to exclude __v and isDeleted fields
+// Pre hooks to exclude __v but INCLUDE isDeleted so the client can render deleted placeholders
 MessageSchema.pre("find", function (next) {
-  this.select("-__v -isDeleted");
+  this.select("-__v");
   next();
 });
 
 MessageSchema.pre("findOne", function (next) {
-  this.select("-__v -isDeleted");
+  this.select("-__v");
   next();
 });
 

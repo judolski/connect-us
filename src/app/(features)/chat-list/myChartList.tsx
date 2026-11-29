@@ -19,6 +19,7 @@ import {
   User2,
   Bell,
   Contact,
+  Trash2,
 } from "lucide-react";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { registerWebPush } from "@/hooks/useGlobalUnreadSync";
@@ -29,9 +30,16 @@ interface ChatListProps {
   onChatOpen?: (participantId: string) => void;
 }
 
-const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
+const ChatList = ({ chatLists: initialChatLists, onChatOpen }: ChatListProps) => {
   const router = useRouter();
   const currentUserId = useAuthStore((s) => s.authDataValue?.id);
+
+  // Local copy of chat list so we can optimistically remove deleted items
+  const [chatLists, setChatLists] = useState<IChatList[]>(initialChatLists);
+
+  useEffect(() => {
+    setChatLists(initialChatLists);
+  }, [initialChatLists]);
 
   // Chat list filter
   const [filterQuery, setFilterQuery] = useState<string>("");
@@ -53,6 +61,17 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
   const [showNotifPrompt, setShowNotifPrompt] = useState<boolean>(false);
   const [enablingNotifs, setEnablingNotifs] = useState<boolean>(false);
   const [supportsDeviceContacts, setSupportsDeviceContacts] = useState<boolean>(false);
+
+  // ── Swipe-to-delete state ───────────────────────────────────────────────
+  const [swipedChatId, setSwipedChatId] = useState<string | null>(null);
+  const [confirmDeleteChat, setConfirmDeleteChat] = useState<IChatList | null>(null);
+  const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
+
+  // Per-item swipe tracking refs
+  const swipeStartX = useRef<number>(0);
+  const swipeStartY = useRef<number>(0);
+  const swipeLocked = useRef<boolean>(false); // true once we know direction
+  const swipeIsHoriz = useRef<boolean>(false);
 
   useEffect(() => {
     if (
@@ -108,7 +127,7 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
     router.push("/open-chat");
   };
 
-  // Debounced search — loads contact list when empty, or filters by name, phone, email
+  // Debounced search – loads contact list when empty, or filters by name, phone, email
   const doSearch = useCallback(async (q: string) => {
     const trimmed = q.trim();
     setSearching(true);
@@ -186,6 +205,64 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
     }
   }, [showNewChat]);
 
+  // ── Swipe gesture handlers ─────────────────────────────────────────────
+
+  const handleSwipeStart = (e: React.TouchEvent, chatId: string) => {
+    swipeStartX.current = e.touches[0].clientX;
+    swipeStartY.current = e.touches[0].clientY;
+    swipeLocked.current = false;
+    swipeIsHoriz.current = false;
+    // Don't reset swipedChatId here — allow the existing reveal to stay
+  };
+
+  const handleSwipeMove = (e: React.TouchEvent, chatId: string) => {
+    const dx = e.touches[0].clientX - swipeStartX.current;
+    const dy = e.touches[0].clientY - swipeStartY.current;
+
+    if (!swipeLocked.current) {
+      // Determine direction on first meaningful movement
+      if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+      swipeIsHoriz.current = Math.abs(dx) > Math.abs(dy);
+      swipeLocked.current = true;
+    }
+
+    if (!swipeIsHoriz.current) return; // vertical scroll — do nothing
+    // Prevent page scroll while swiping horizontally
+    e.preventDefault();
+  };
+
+  const handleSwipeEnd = (e: React.TouchEvent, chatId: string) => {
+    if (!swipeIsHoriz.current) return;
+    const dx = e.changedTouches[0].clientX - swipeStartX.current;
+
+    if (dx < -60) {
+      // Swiped left → reveal delete
+      setSwipedChatId(chatId);
+    } else if (dx > 40) {
+      // Swiped right → close reveal
+      if (swipedChatId === chatId) setSwipedChatId(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDeleteChat) return;
+    const participantId = String(
+      confirmDeleteChat.participant?.id || (confirmDeleteChat.participant as any)?._id || ""
+    );
+    setDeletingChatId(confirmDeleteChat.id);
+    setConfirmDeleteChat(null);
+    setSwipedChatId(null);
+    try {
+      await api.delete(`/api/users/chat-list?withUserId=${participantId}`);
+      setChatLists((prev) => prev.filter((c) => c.id !== confirmDeleteChat.id));
+      toast.success("Conversation deleted");
+    } catch {
+      toast.error("Failed to delete conversation");
+    } finally {
+      setDeletingChatId(null);
+    }
+  };
+
   // Filtered existing chats
   const filteredChats = filterQuery.trim()
     ? chatLists.filter((chat) => {
@@ -198,7 +275,10 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
     : chatLists;
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 bg-white dark:bg-slate-900">
+    <div
+      className="flex flex-col flex-1 min-h-0 bg-white dark:bg-slate-900"
+      onClick={() => setSwipedChatId(null)}
+    >
       {/* Header */}
       <header className="shrink-0 px-4 sm:px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
         <div>
@@ -215,7 +295,7 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
           <ThemeToggle size="sm" />
           <button
             type="button"
-            onClick={() => setShowNewChat(true)}
+            onClick={(e) => { e.stopPropagation(); setShowNewChat(true); }}
             className="p-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition-colors cursor-pointer shadow-sm"
             aria-label="Start new chat"
             title="New chat"
@@ -234,7 +314,7 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
             </div>
             <div className="min-w-0">
               <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                Turn on message & call alerts
+                Turn on message &amp; call alerts
               </p>
               <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
                 Get notified even when the app is minimized
@@ -287,6 +367,13 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
         </div>
       )}
 
+      {/* Swipe hint */}
+      {chatLists.length > 0 && (
+        <div className="shrink-0 px-4 sm:px-6 py-1 text-[10px] text-slate-400 dark:text-slate-600 text-center select-none">
+          Swipe left on a conversation to delete
+        </div>
+      )}
+
       {/* Scrollable Chat List */}
       <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
         {filteredChats.length === 0 ? (
@@ -314,106 +401,151 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
                 !!currentUserId &&
                 String(chat.lastMessage?.senderId) === String(currentUserId);
               const hasUnread = (chat.unreadCount || 0) > 0;
+              const isRevealed = swipedChatId === chat.id;
+              const isDeleting = deletingChatId === chat.id;
 
               return (
                 <li
                   key={chat.id}
-                  onClick={() => openChat(chat.participant)}
-                  className={`px-4 sm:px-6 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer flex items-center justify-between gap-3 transition-colors ${
-                    hasUnread ? "bg-indigo-50/40 dark:bg-indigo-950/20" : ""
-                  }`}
+                  className="relative overflow-hidden"
+                  onTouchStart={(e) => handleSwipeStart(e, chat.id)}
+                  onTouchMove={(e) => handleSwipeMove(e, chat.id)}
+                  onTouchEnd={(e) => handleSwipeEnd(e, chat.id)}
                 >
-                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                    <div
-                      className={`w-12 h-12 shrink-0 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center font-bold text-base shadow-sm overflow-hidden ${
-                        chat.participant.profileImage
-                          ? "hover:scale-105 transition-transform"
-                          : ""
-                      }`}
+                  {/* Delete button revealed behind */}
+                  <div
+                    className={`absolute inset-y-0 right-0 flex items-center justify-center transition-all duration-200 ${
+                      isRevealed ? "w-20 opacity-100" : "w-0 opacity-0"
+                    } bg-red-500`}
+                    aria-hidden={!isRevealed}
+                  >
+                    <button
+                      type="button"
                       onClick={(e) => {
-                        if (chat.participant.profileImage) {
-                          e.stopPropagation();
-                          setViewerImage({
-                            url: chat.participant.profileImage,
-                            title: `${chat.participant.firstName} ${chat.participant.lastName}`,
-                            subtitle:
-                              chat.participant.phoneNumber ||
-                              chat.participant.email,
-                          });
-                        }
+                        e.stopPropagation();
+                        setConfirmDeleteChat(chat);
                       }}
-                      title={
-                        chat.participant.profileImage
-                          ? "Click to view photo"
-                          : undefined
-                      }
+                      disabled={isDeleting}
+                      className="flex flex-col items-center gap-1 text-white px-3 cursor-pointer disabled:opacity-60"
+                      aria-label={`Delete conversation with ${chat.participant.firstName}`}
                     >
-                      {chat.participant.profileImage ? (
-                        <img
-                          src={chat.participant.profileImage}
-                          alt={`${chat.participant.firstName} ${chat.participant.lastName}`}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        initials
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-900 dark:text-white truncate">
-                          {chat.participant.firstName}{" "}
-                          {chat.participant.lastName}
-                        </span>
-                        {chat.lastMessage?.createdAt && (
-                          <span
-                            className={`text-[11px] shrink-0 ${
-                              hasUnread
-                                ? "text-indigo-600 dark:text-indigo-400 font-semibold"
-                                : "text-slate-400 dark:text-slate-500"
-                            }`}
-                          >
-                            {formatDateTime2(chat.lastMessage.createdAt)}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center justify-between gap-2 mt-0.5">
-                        <div className="flex items-center gap-1 min-w-0 flex-1">
-                          {isSentByMe &&
-                            (chat.lastMessage?.isRead ? (
-                              <CheckCheck
-                                className="w-3.5 h-3.5 text-emerald-500 shrink-0"
-                                aria-label="Read"
-                              />
-                            ) : chat.lastMessage?.isDelivered ||
-                              chat.participant.status === "online" ? (
-                              <CheckCheck
-                                className="w-3.5 h-3.5 text-slate-400 shrink-0"
-                                aria-label="Delivered"
-                              />
-                            ) : (
-                              <Check
-                                className="w-3.5 h-3.5 text-slate-400 shrink-0"
-                                aria-label="Sent"
-                              />
-                            ))}
-                          <p
-                            className={`text-xs truncate ${
-                              hasUnread
-                                ? "font-semibold text-slate-900 dark:text-slate-100"
-                                : "text-slate-500 dark:text-slate-400"
-                            }`}
-                          >
-                            {previewText}
-                          </p>
+                      <Trash2 className="w-5 h-5" />
+                      <span className="text-[10px] font-semibold">Delete</span>
+                    </button>
+                  </div>
+
+                  {/* Chat row — slides left when revealed */}
+                  <div
+                    className={`transition-transform duration-200 ${
+                      isRevealed ? "-translate-x-20" : "translate-x-0"
+                    }`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (isRevealed) {
+                        setSwipedChatId(null);
+                        return;
+                      }
+                      openChat(chat.participant);
+                    }}
+                  >
+                    <div
+                      className={`px-4 sm:px-6 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer flex items-center justify-between gap-3 transition-colors ${
+                        hasUnread ? "bg-indigo-50/40 dark:bg-indigo-950/20" : ""
+                      } ${isDeleting ? "opacity-50" : ""}`}
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                        <div
+                          className={`w-12 h-12 shrink-0 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center font-bold text-base shadow-sm overflow-hidden ${
+                            chat.participant.profileImage
+                              ? "hover:scale-105 transition-transform"
+                              : ""
+                          }`}
+                          onClick={(e) => {
+                            if (chat.participant.profileImage) {
+                              e.stopPropagation();
+                              setViewerImage({
+                                url: chat.participant.profileImage,
+                                title: `${chat.participant.firstName} ${chat.participant.lastName}`,
+                                subtitle:
+                                  chat.participant.phoneNumber ||
+                                  chat.participant.email,
+                              });
+                            }
+                          }}
+                          title={
+                            chat.participant.profileImage
+                              ? "Click to view photo"
+                              : undefined
+                          }
+                        >
+                          {chat.participant.profileImage ? (
+                            <img
+                              src={chat.participant.profileImage}
+                              alt={`${chat.participant.firstName} ${chat.participant.lastName}`}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            initials
+                          )}
                         </div>
-                        {hasUnread && (
-                          <span
-                            aria-label={`${chat.unreadCount} unread messages`}
-                            className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center shadow-xs"
-                          >
-                            {chat.unreadCount > 99 ? "99+" : chat.unreadCount}
-                          </span>
-                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-slate-900 dark:text-white truncate">
+                              {chat.participant.firstName}{" "}
+                              {chat.participant.lastName}
+                            </span>
+                            {chat.lastMessage?.createdAt && (
+                              <span
+                                className={`text-[11px] shrink-0 ${
+                                  hasUnread
+                                    ? "text-indigo-600 dark:text-indigo-400 font-semibold"
+                                    : "text-slate-400 dark:text-slate-500"
+                                }`}
+                              >
+                                {formatDateTime2(chat.lastMessage.createdAt)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between gap-2 mt-0.5">
+                            <div className="flex items-center gap-1 min-w-0 flex-1">
+                              {isSentByMe &&
+                                (chat.lastMessage?.isRead ? (
+                                  <CheckCheck
+                                    className="w-3.5 h-3.5 text-emerald-500 shrink-0"
+                                    aria-label="Read"
+                                  />
+                                ) : chat.lastMessage?.isDelivered ||
+                                  chat.participant.status === "online" ? (
+                                  <CheckCheck
+                                    className="w-3.5 h-3.5 text-slate-400 shrink-0"
+                                    aria-label="Delivered"
+                                  />
+                                ) : (
+                                  <Check
+                                    className="w-3.5 h-3.5 text-slate-400 shrink-0"
+                                    aria-label="Sent"
+                                  />
+                                ))}
+                              <p
+                                className={`text-xs truncate ${
+                                  hasUnread
+                                    ? "font-semibold text-slate-900 dark:text-slate-100"
+                                    : "text-slate-500 dark:text-slate-400"
+                                }`}
+                              >
+                                {previewText}
+                              </p>
+                            </div>
+                            {hasUnread && (
+                              <span
+                                aria-label={`${chat.unreadCount} unread messages`}
+                                className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center shadow-xs"
+                              >
+                                {chat.unreadCount > 99 ? "99+" : chat.unreadCount}
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -571,6 +703,58 @@ const ChatList = ({ chatLists, onChatOpen }: ChatListProps) => {
                   })}
                 </ul>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Conversation Confirmation Modal */}
+      {confirmDeleteChat && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setConfirmDeleteChat(null);
+              setSwipedChatId(null);
+            }
+          }}
+        >
+          <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-700 p-6 space-y-4">
+            <div className="flex flex-col items-center text-center space-y-2">
+              <div className="w-14 h-14 rounded-2xl bg-red-100 dark:bg-red-950/60 text-red-500 flex items-center justify-center">
+                <Trash2 className="w-7 h-7" />
+              </div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Delete Conversation?
+              </h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                Your conversation with{" "}
+                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                  {confirmDeleteChat.participant.firstName}{" "}
+                  {confirmDeleteChat.participant.lastName}
+                </span>{" "}
+                will be hidden from your chat list. The other person can still
+                see it.
+              </p>
+            </div>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDeleteChat(null);
+                  setSwipedChatId(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold text-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="flex-1 py-2.5 rounded-xl bg-red-500 hover:bg-red-600 text-white font-semibold text-sm transition-colors cursor-pointer"
+              >
+                Delete
+              </button>
             </div>
           </div>
         </div>

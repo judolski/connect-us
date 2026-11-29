@@ -14,6 +14,8 @@ const ChatListSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Per-user soft-delete: array of user IDs who deleted this conversation
+    deletedFor: [{ type: Schema.Types.ObjectId, ref: "User" }],
   },
   { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } }
 );
@@ -21,12 +23,12 @@ const ChatListSchema = new mongoose.Schema(
 ChatListSchema.index({ userA: 1, userB: 1 }, { unique: true }); // Prevent duplicates
 
 ChatListSchema.pre("find", function (next) {
-  this.select("-__v -isDeleted -password");
+  this.select("-__v -password");
   next();
 });
 
 ChatListSchema.pre("findOne", function (next) {
-  this.select("-__v -isDeleted -password");
+  this.select("-__v -password");
   next();
 });
 

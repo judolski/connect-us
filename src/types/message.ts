@@ -17,6 +17,8 @@ export type Message = {
   attachments?: Attachment[];
   isDelivered?: boolean;
   isRead: boolean;
+  isDeleted?: boolean;
+  replyTo?: Message | string | null;
   createdAt: string;
   updatedAt: string;
 };

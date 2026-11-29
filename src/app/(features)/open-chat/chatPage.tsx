@@ -27,6 +27,9 @@ import {
   Mail,
   Calendar,
   Sparkles,
+  Trash2,
+  Reply,
+  CornerDownRight,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import { useCallStore } from "@/stores/useCallStore";
@@ -89,9 +92,20 @@ export default function ChatPage() {
     addMessage,
     updateReadStatus,
     updateDeliveredStatus,
+    deleteMessage,
     socketId,
     setSocketId,
   } = useChatStore();
+
+  // Reply and Delete state
+  const [replyingTo, setReplyingTo] = useState<Message | null>(null);
+  const [confirmDeleteMsg, setConfirmDeleteMsg] = useState<Message | null>(null);
+  const [swipedMsgId, setSwipedMsgId] = useState<string | null>(null);
+  const [swipeOffset, setSwipeOffset] = useState<{ [id: string]: number }>({});
+  const swipeStartX = useRef<number>(0);
+  const swipeStartY = useRef<number>(0);
+  const swipeLocked = useRef<boolean>(false);
+  const swipeIsHoriz = useRef<boolean>(false);
 
   const router = useRouter();
 
@@ -270,6 +284,12 @@ export default function ChatPage() {
       updateDeliveredStatus(messageIds);
     });
 
+    channel.bind("message-deleted", (data: { messageId: string }) => {
+      if (data?.messageId) {
+        deleteMessage(data.messageId);
+      }
+    });
+
     channel.bind("user-typing", (data: { userId: string }) => {
       if (String(data.userId) === targetReceiverId) {
         setIsReceiverTyping(true);
@@ -383,6 +403,7 @@ export default function ChatPage() {
     if (!trimmed && pendingAttachments.length === 0) return;
 
     const attachmentsToSend = [...pendingAttachments];
+    const currentReplyTo = replyingTo;
     const tempChart = {
       createdAt: new Date().toISOString(),
       id: "",
@@ -391,6 +412,7 @@ export default function ChatPage() {
       attachments: attachmentsToSend,
       receiverId: { _id: receiverId, id: receiverId },
       senderId: { _id: senderId, id: senderId },
+      replyTo: currentReplyTo,
       _id: "",
     };
 
@@ -398,6 +420,7 @@ export default function ChatPage() {
     addMessage(tempChart as unknown as Message);
     setText("");
     setPendingAttachments([]);
+    setReplyingTo(null);
 
     try {
       const response = await api.post(
@@ -408,6 +431,7 @@ export default function ChatPage() {
           senderId,
           message: trimmed,
           attachments: attachmentsToSend,
+          replyToId: currentReplyTo ? currentReplyTo.id || currentReplyTo._id : undefined,
         })
       );
 
@@ -420,6 +444,84 @@ export default function ChatPage() {
     } catch {
       addMessage({ ...tempChart, id: "failed" } as unknown as Message);
     }
+  };
+
+  const handleDeleteMessage = async () => {
+    if (!confirmDeleteMsg) return;
+    const msgId = confirmDeleteMsg.id || confirmDeleteMsg._id;
+    setConfirmDeleteMsg(null);
+    setSwipedMsgId(null);
+    setSwipeOffset({});
+
+    try {
+      const res = await api.delete(`/api/messages/${msgId}`);
+      if (res.data?.success) {
+        deleteMessage(msgId);
+        toast.success("Message deleted");
+      } else {
+        toast.error("Failed to delete message");
+      }
+    } catch {
+      toast.error("Failed to delete message");
+    }
+  };
+
+  const handleMsgTouchStart = (e: React.TouchEvent, msgItem: Message) => {
+    swipeStartX.current = e.touches[0].clientX;
+    swipeStartY.current = e.touches[0].clientY;
+    swipeLocked.current = false;
+    swipeIsHoriz.current = false;
+  };
+
+  const handleMsgTouchMove = (e: React.TouchEvent, msgItem: Message, isMine: boolean) => {
+    const dx = e.touches[0].clientX - swipeStartX.current;
+    const dy = e.touches[0].clientY - swipeStartY.current;
+
+    if (!swipeLocked.current) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      swipeIsHoriz.current = Math.abs(dx) > Math.abs(dy);
+      swipeLocked.current = true;
+    }
+
+    if (!swipeIsHoriz.current) return;
+
+    const id = msgItem.id || msgItem._id;
+    // Right swipe (reply) allowed for all messages
+    // Left swipe (delete) allowed only if isMine and not deleted
+    if (dx > 0) {
+      // Swiping right for reply (limit to ~80px)
+      const clamped = Math.min(dx, 80);
+      setSwipeOffset((prev) => ({ ...prev, [id]: clamped }));
+    } else if (dx < 0 && isMine && !msgItem.isDeleted) {
+      // Swiping left for delete (limit to -70px)
+      const clamped = Math.max(dx, -70);
+      setSwipeOffset((prev) => ({ ...prev, [id]: clamped }));
+    }
+  };
+
+  const handleMsgTouchEnd = (e: React.TouchEvent, msgItem: Message, isMine: boolean) => {
+    if (!swipeIsHoriz.current) return;
+    const id = msgItem.id || msgItem._id;
+    const offset = swipeOffset[id] || 0;
+
+    if (offset > 45) {
+      // Swiped right enough -> Trigger reply!
+      setReplyingTo(msgItem);
+    } else if (offset < -45 && isMine && !msgItem.isDeleted) {
+      // Swiped left enough -> Reveal delete option
+      setSwipedMsgId(id);
+    } else {
+      if (swipedMsgId === id) {
+        setSwipedMsgId(null);
+      }
+    }
+
+    // Reset drag offset
+    setSwipeOffset((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
   };
 
   if (loading) return <Loader type="chat" />;
@@ -608,165 +710,272 @@ export default function ChatPage() {
               </span>
             </div>
 
-            {msg.chats?.map(
-              ({ senderId: msgSender, createdAt, message: text, attachments, isDelivered, isRead, id }, idx) => {
+            {msg.chats?.map((chatItem, idx) => {
+                const {
+                  senderId: msgSender,
+                  createdAt,
+                  message: text,
+                  attachments,
+                  isDelivered,
+                  isRead,
+                  isDeleted,
+                  replyTo,
+                  id,
+                } = chatItem;
                 const user: AuthData = useAuthStore.getState()
                   .authDataValue as AuthData;
                 const isMine = msgSender?.id === user.id;
+                const msgId = id || chatItem._id || String(idx);
+                const currentDragX = swipeOffset[msgId] || 0;
+                const isRevealed = swipedMsgId === msgId;
+
+                // Resolved replyTo details
+                const replyObj =
+                  replyTo && typeof replyTo === "object"
+                    ? (replyTo as Message)
+                    : null;
 
                 return (
                   <div
-                    key={id || idx}
-                    className={`flex w-full ${
-                      isMine ? "justify-end" : "justify-start"
-                    }`}
+                    key={msgId}
+                    className="relative w-full overflow-hidden select-none"
+                    onTouchStart={(e) => handleMsgTouchStart(e, chatItem)}
+                    onTouchMove={(e) => handleMsgTouchMove(e, chatItem, isMine)}
+                    onTouchEnd={(e) => handleMsgTouchEnd(e, chatItem, isMine)}
                   >
+                    {/* Swipe indicator: Reply (revealed on swiping right) */}
                     <div
-                      className={`max-w-[85%] sm:max-w-[70%] lg:max-w-[60%] min-w-0 flex flex-col ${
-                        isMine ? "items-end" : "items-start"
-                      }`}
+                      className="absolute inset-y-0 left-2 flex items-center justify-center transition-opacity pointer-events-none"
+                      style={{
+                        opacity: currentDragX > 20 ? Math.min(currentDragX / 50, 1) : 0,
+                      }}
+                    >
+                      <div className="w-8 h-8 rounded-full bg-indigo-500 text-white flex items-center justify-center shadow-md">
+                        <Reply className="w-4 h-4" />
+                      </div>
+                    </div>
+
+                    {/* Swipe indicator / button: Delete (revealed on swiping left for own messages) */}
+                    {isMine && !isDeleted && (
+                      <div
+                        className={`absolute inset-y-0 right-0 flex items-center justify-center transition-all ${
+                          isRevealed ? "w-16 opacity-100" : "w-0 opacity-0 pointer-events-none"
+                        } bg-red-500 rounded-2xl my-0.5`}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConfirmDeleteMsg(chatItem);
+                          }}
+                          className="flex flex-col items-center justify-center text-white px-2 py-1 w-full h-full cursor-pointer"
+                          aria-label="Delete message"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                          <span className="text-[10px] font-semibold mt-0.5">Delete</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Message Bubble Container with animated drag / slide */}
+                    <div
+                      className={`flex w-full transition-transform ${
+                        currentDragX !== 0
+                          ? ""
+                          : isRevealed
+                          ? "-translate-x-16 duration-200"
+                          : "translate-x-0 duration-200"
+                      } ${isMine ? "justify-end" : "justify-start"}`}
+                      style={
+                        currentDragX !== 0
+                          ? { transform: `translateX(${currentDragX}px)` }
+                          : undefined
+                      }
+                      onClick={() => {
+                        if (isRevealed) setSwipedMsgId(null);
+                      }}
                     >
                       <div
-                        className={`max-w-full px-3.5 py-2.5 rounded-2xl text-sm shadow-xs break-words space-y-2 ${
-                          isMine
-                            ? "bg-indigo-600 text-white rounded-br-sm"
-                            : "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200/70 dark:border-slate-700/70 rounded-bl-sm"
+                        className={`max-w-[85%] sm:max-w-[70%] lg:max-w-[60%] min-w-0 flex flex-col ${
+                          isMine ? "items-end" : "items-start"
                         }`}
                       >
-                        {/* Attachments */}
-                        {attachments && attachments.length > 0 && (
-                          <div className="space-y-2">
-                            {attachments.map((att, aIdx) =>
-                              att.type?.startsWith("image/") ? (
-                                <a
-                                  key={aIdx}
-                                  href={att.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="block overflow-hidden rounded-xl"
-                                >
-                                  <img
-                                    src={att.url}
-                                    alt={att.name}
-                                    className="max-h-60 w-full object-cover rounded-xl hover:opacity-95 transition-opacity"
-                                  />
-                                </a>
-                              ) : (
-                                <a
-                                  key={aIdx}
-                                  href={att.url}
-                                  download={att.name}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-colors ${
-                                    isMine
-                                      ? "bg-indigo-700/60 border-indigo-400/40 hover:bg-indigo-700 text-white"
-                                      : "bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-900 text-slate-800 dark:text-slate-200"
-                                  }`}
-                                >
-                                  <FileText className="w-5 h-5 shrink-0" />
-                                  <div className="min-w-0 flex-1">
-                                    <div className="text-xs font-semibold truncate">
-                                      {att.name}
-                                    </div>
-                                    <div className="text-[10px] opacity-75">
-                                      {formatFileSize(att.size)}
-                                    </div>
-                                  </div>
-                                  <Download className="w-4 h-4 shrink-0 opacity-80" />
-                                </a>
-                              )
-                            )}
+                        {/* If this message is a reply to another message, show WhatsApp-style reply context box */}
+                        {replyObj && (
+                          <div
+                            className={`mb-1 px-3 py-1.5 rounded-xl text-xs max-w-full flex items-center gap-2 border-l-4 border-indigo-500 shadow-2xs ${
+                              isMine
+                                ? "bg-indigo-700/50 text-indigo-100"
+                                : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+                            }`}
+                          >
+                            <CornerDownRight className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                            <div className="min-w-0 flex-1">
+                              <span className="font-semibold block text-[10px] opacity-80">
+                                {replyObj.senderId?.id === user.id ? "You" : receiverName}
+                              </span>
+                              <span className="truncate block italic text-[11px]">
+                                {replyObj.isDeleted
+                                  ? "Original message was deleted"
+                                  : replyObj.message?.trim() || "📎 Attachment"}
+                              </span>
+                            </div>
                           </div>
                         )}
 
-                        {text && (
-                          text.startsWith("📞 ") ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setCallAgainPrompt({
-                                  type: text.toLowerCase().includes("video")
-                                    ? "video"
-                                    : "audio",
-                                })
-                              }
-                              className="flex items-center gap-2 py-1 text-left w-full cursor-pointer hover:opacity-90 transition-opacity"
-                            >
-                              <div
-                                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
-                                  text.includes("Missed") || text.includes("Declined")
-                                    ? "bg-red-100 dark:bg-red-950/80 text-red-600 dark:text-red-400"
-                                    : isMine
-                                    ? "bg-indigo-500/40 text-white"
-                                    : "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400"
-                                }`}
-                              >
-                                {text.toLowerCase().includes("video") ? (
-                                  <Video className="w-4 h-4" />
-                                ) : (
-                                  <Phone className="w-4 h-4" />
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <div className="font-semibold text-xs leading-tight">
-                                  {text.replace("📞 ", "")}
-                                </div>
-                                <div
-                                  className={`text-[10px] leading-tight mt-0.5 ${
-                                    isMine ? "text-indigo-200" : "text-slate-500 dark:text-slate-400"
-                                  }`}
-                                >
-                                  {isMine ? "Outgoing" : "Incoming"} · Tap to call again
-                                </div>
-                              </div>
-                            </button>
-                          ) : (
-                            <p className="leading-relaxed whitespace-pre-wrap">{text}</p>
-                          )
-                        )}
-
                         <div
-                          className={`flex items-center gap-1 text-[10px] ${
-                            isMine
-                              ? "justify-end text-indigo-100/90"
-                              : "justify-start text-slate-400 dark:text-slate-500"
+                          className={`max-w-full px-3.5 py-2.5 rounded-2xl text-sm shadow-xs break-words space-y-2 ${
+                            isDeleted
+                              ? "bg-slate-100 dark:bg-slate-800/80 text-slate-400 dark:text-slate-500 italic border border-slate-200/50 dark:border-slate-700/50"
+                              : isMine
+                              ? "bg-indigo-600 text-white rounded-br-sm"
+                              : "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200/70 dark:border-slate-700/70 rounded-bl-sm"
                           }`}
                         >
-                          <span>{formatDateTime(createdAt!)}</span>
-                          {isMine && !text?.startsWith("📞 ") && (
-                            <span>
-                              {id ? (
-                                id === "failed" ? (
-                                  <XCircle className="w-3.5 h-3.5 text-red-300" />
-                                ) : isRead ? (
-                                  <CheckCheck
-                                    className="w-3.5 h-3.5 text-emerald-400"
-                                    aria-label="Read"
-                                  />
-                                ) : isDelivered || receiverStatus === "online" ? (
-                                  <CheckCheck
-                                    className="w-3.5 h-3.5 text-indigo-200"
-                                    aria-label="Delivered"
-                                  />
-                                ) : (
-                                  <Check
-                                    className="w-3.5 h-3.5 text-indigo-200"
-                                    aria-label="Sent"
-                                  />
-                                )
-                              ) : (
-                                <Clock className="w-3 h-3 text-indigo-200" />
+                          {/* Deleted placeholder */}
+                          {isDeleted ? (
+                            <div className="flex items-center gap-1.5 py-0.5 text-xs text-slate-400 dark:text-slate-500">
+                              <Ban className="w-3.5 h-3.5 shrink-0" />
+                              <span>This message was deleted</span>
+                            </div>
+                          ) : (
+                            <>
+                              {/* Attachments */}
+                              {attachments && attachments.length > 0 && (
+                                <div className="space-y-2">
+                                  {attachments.map((att, aIdx) =>
+                                    att.type?.startsWith("image/") ? (
+                                      <a
+                                        key={aIdx}
+                                        href={att.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="block overflow-hidden rounded-xl"
+                                      >
+                                        <img
+                                          src={att.url}
+                                          alt={att.name}
+                                          className="max-h-60 w-full object-cover rounded-xl hover:opacity-95 transition-opacity"
+                                        />
+                                      </a>
+                                    ) : (
+                                      <a
+                                        key={aIdx}
+                                        href={att.url}
+                                        download={att.name}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                                          isMine
+                                            ? "bg-indigo-700/60 border-indigo-400/40 hover:bg-indigo-700 text-white"
+                                            : "bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-900 text-slate-800 dark:text-slate-200"
+                                        }`}
+                                      >
+                                        <FileText className="w-5 h-5 shrink-0" />
+                                        <div className="min-w-0 flex-1">
+                                          <div className="text-xs font-semibold truncate">
+                                            {att.name}
+                                          </div>
+                                          <div className="text-[10px] opacity-75">
+                                            {formatFileSize(att.size)}
+                                          </div>
+                                        </div>
+                                        <Download className="w-4 h-4 shrink-0 opacity-80" />
+                                      </a>
+                                    )
+                                  )}
+                                </div>
                               )}
-                            </span>
+
+                              {text && (
+                                text.startsWith("📞 ") ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setCallAgainPrompt({
+                                        type: text.toLowerCase().includes("video")
+                                          ? "video"
+                                          : "audio",
+                                      })
+                                    }
+                                    className="flex items-center gap-2 py-1 text-left w-full cursor-pointer hover:opacity-90 transition-opacity"
+                                  >
+                                    <div
+                                      className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                                        text.includes("Missed") || text.includes("Declined")
+                                          ? "bg-red-100 dark:bg-red-950/80 text-red-600 dark:text-red-400"
+                                          : isMine
+                                          ? "bg-indigo-500/40 text-white"
+                                          : "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400"
+                                      }`}
+                                    >
+                                      {text.toLowerCase().includes("video") ? (
+                                        <Video className="w-4 h-4" />
+                                      ) : (
+                                        <Phone className="w-4 h-4" />
+                                      )}
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className="font-semibold text-xs leading-tight">
+                                        {text.replace("📞 ", "")}
+                                      </div>
+                                      <div
+                                        className={`text-[10px] leading-tight mt-0.5 ${
+                                          isMine ? "text-indigo-200" : "text-slate-500 dark:text-slate-400"
+                                        }`}
+                                      >
+                                        {isMine ? "Outgoing" : "Incoming"} · Tap to call again
+                                      </div>
+                                    </div>
+                                  </button>
+                                ) : (
+                                  <p className="leading-relaxed whitespace-pre-wrap">{text}</p>
+                                )
+                              )}
+                            </>
                           )}
+
+                          <div
+                            className={`flex items-center gap-1 text-[10px] ${
+                              isMine
+                                ? "justify-end text-indigo-100/90"
+                                : "justify-start text-slate-400 dark:text-slate-500"
+                            }`}
+                          >
+                            <span>{formatDateTime(createdAt!)}</span>
+                            {isMine && !text?.startsWith("📞 ") && !isDeleted && (
+                              <span>
+                                {id ? (
+                                  id === "failed" ? (
+                                    <XCircle className="w-3.5 h-3.5 text-red-300" />
+                                  ) : isRead ? (
+                                    <CheckCheck
+                                      className="w-3.5 h-3.5 text-emerald-400"
+                                      aria-label="Read"
+                                    />
+                                  ) : isDelivered || receiverStatus === "online" ? (
+                                    <CheckCheck
+                                      className="w-3.5 h-3.5 text-indigo-200"
+                                      aria-label="Delivered"
+                                    />
+                                  ) : (
+                                    <Check
+                                      className="w-3.5 h-3.5 text-indigo-200"
+                                      aria-label="Sent"
+                                    />
+                                  )
+                                ) : (
+                                  <Clock className="w-3.5 h-3.5 text-indigo-200" />
+                                )}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </div>
                   </div>
                 );
-              }
-            )}
+              })}
           </div>
         ))}
 
@@ -840,58 +1049,85 @@ export default function ChatPage() {
           </button>
         </div>
       ) : (
-        <div className="shrink-0 flex items-center gap-1.5 sm:gap-2 p-2.5 pb-safe border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900">
-          <input
-            ref={fileInputRef}
-            type="file"
-            className="hidden"
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              if (file) {
-                await handleFileSelected(file);
-                e.target.value = "";
-              }
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isUploading}
-            className="p-2.5 shrink-0 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer disabled:opacity-50"
-            aria-label="Attach file"
-            title="Attach image or file"
-          >
-            <Paperclip className="w-5 h-5" />
-          </button>
+        <div className="shrink-0 flex flex-col border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 pb-safe">
+          {/* WhatsApp-style Reply Preview Bar */}
+          {replyingTo && (
+            <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1 border-l-4 border-indigo-500 pl-2.5 py-0.5">
+                <Reply className="w-4 h-4 text-indigo-500 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                    Replying to {replyingTo.senderId?.id === senderId ? "yourself" : receiverName}
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    {replyingTo.message?.trim() || (replyingTo.attachments?.length ? "📎 Attachment" : "Message")}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReplyingTo(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700 cursor-pointer"
+                aria-label="Cancel reply"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
 
-          <input
-            value={message}
-            onChange={(e) => {
-              setText(e.target.value);
-              if (e.target.value.trim()) handleTyping();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                sendMessage();
-              }
-            }}
-            placeholder="Write a message..."
-            className="flex-1 min-w-0 px-3.5 sm:px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-base sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
-          />
+          <div className="flex items-center gap-1.5 sm:gap-2 p-2.5">
+            <input
+              ref={fileInputRef}
+              type="file"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  await handleFileSelected(file);
+                  e.target.value = "";
+                }
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploading}
+              className="p-2.5 shrink-0 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer disabled:opacity-50"
+              aria-label="Attach file"
+              title="Attach image or file"
+            >
+              <Paperclip className="w-5 h-5" />
+            </button>
 
-          <button
-            type="button"
-            onClick={sendMessage}
-            disabled={
-              isUploading ||
-              (!message.trim() && pendingAttachments.length === 0)
-            }
-            className="p-2.5 shrink-0 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white shadow-sm shadow-indigo-500/25 transition-all cursor-pointer"
-            aria-label="Send message"
-          >
-            <Send className="w-4 h-4" />
-          </button>
+            <input
+              value={message}
+              onChange={(e) => {
+                setText(e.target.value);
+                if (e.target.value.trim()) handleTyping();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  sendMessage();
+                }
+              }}
+              placeholder="Write a message..."
+              className="flex-1 min-w-0 px-3.5 sm:px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-base sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+            />
+
+            <button
+              type="button"
+              onClick={sendMessage}
+              disabled={
+                isUploading ||
+                (!message.trim() && pendingAttachments.length === 0)
+              }
+              className="p-2.5 shrink-0 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white shadow-sm shadow-indigo-500/25 transition-all cursor-pointer"
+              aria-label="Send message"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -1142,6 +1378,53 @@ export default function ChatPage() {
                 className="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors cursor-pointer"
               >
                 Call Again
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Message Confirmation Modal */}
+      {confirmDeleteMsg && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4"
+          onClick={() => {
+            setConfirmDeleteMsg(null);
+            setSwipedMsgId(null);
+          }}
+        >
+          <div
+            className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-700 p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-col items-center text-center space-y-2">
+              <div className="w-14 h-14 rounded-2xl bg-red-100 dark:bg-red-950/60 text-red-500 flex items-center justify-center">
+                <Trash2 className="w-7 h-7" />
+              </div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Delete Message?
+              </h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                This message will be deleted for everyone in this conversation.
+              </p>
+            </div>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDeleteMsg(null);
+                  setSwipedMsgId(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold text-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteMessage}
+                className="flex-1 py-2.5 rounded-xl bg-red-500 hover:bg-red-600 text-white font-semibold text-sm transition-colors cursor-pointer"
+              >
+                Delete for Everyone
               </button>
             </div>
           </div>

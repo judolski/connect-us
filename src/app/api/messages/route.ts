@@ -35,8 +35,9 @@ export async function GET(req: Request) {
       ],
     })
       .sort({ createdAt: 1 })
-      .populate({ path: "senderId", select: "-isDeleted -__v -password" })
-      .populate({ path: "receiverId", select: "-isDeleted -__v -password" });
+      .populate({ path: "senderId", select: "-__v -password" })
+      .populate({ path: "receiverId", select: "-__v -password" })
+      .populate({ path: "replyTo", select: "message senderId createdAt isDeleted" });
 
     return NextResponse.json(ResponseBody(statusCodes.OK, response));
   } catch (e) {
@@ -55,7 +56,7 @@ export async function POST(req: Request) {
       }
     });
 
-    const { senderId, receiverId, socketId } = body;
+    const { senderId, receiverId, socketId, replyToId } = body;
 
     const senderObjId = new mongoose.Types.ObjectId(senderId.toString());
     const receiverObjId = new mongoose.Types.ObjectId(receiverId.toString());
@@ -87,10 +88,16 @@ export async function POST(req: Request) {
       body.isDelivered = true;
     }
 
+    // If a replyToId is provided, attach it to the message
+    if (replyToId && mongoose.Types.ObjectId.isValid(replyToId)) {
+      body.replyTo = new mongoose.Types.ObjectId(replyToId);
+    }
+
     const saved = await Message.create(body);
     const populatedMsg = await Message.findById(saved._id)
-      .populate({ path: "senderId", select: "-isDeleted -__v" })
-      .populate({ path: "receiverId", select: "-__isDeleted -__v" });
+      .populate({ path: "senderId", select: "-__v" })
+      .populate({ path: "receiverId", select: "-__v" })
+      .populate({ path: "replyTo", select: "message senderId createdAt isDeleted" });
 
     const eventName = "new-message";
     await pusher.trigger(channelName, eventName, populatedMsg, {
@@ -107,7 +114,11 @@ export async function POST(req: Request) {
         userA: new mongoose.Types.ObjectId(userA),
         userB: new mongoose.Types.ObjectId(userB),
       },
-      { $set: { userA, userB, lastMessage: saved._id } },
+      {
+        $set: { userA, userB, lastMessage: saved._id },
+        // Remove sender from deletedFor so conversation reappears for them
+        $pull: { deletedFor: new mongoose.Types.ObjectId(senderId.toString()) },
+      },
       { upsert: true, new: true, strict: false }
     )
       .populate({
